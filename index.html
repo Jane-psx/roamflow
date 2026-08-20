@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0A2A33" />
+<!-- Single-file build: index.html + style.css + app.js inlined. Identical behaviour. -->
+<title>RoamFlow — island-hop planner for the Philippines</title>
+<meta name="description" content="Plan multi-island Philippine trips: build a route, balance the budget, and get a day-by-day itinerary you can edit." />
+
+<!-- Fonts via Google Fonts CDN. Only external dependency: no JS libraries are used.
+     Fraunces = editorial display, Public Sans = UI body, IBM Plex Mono = timetable/fare data.
+     Everything degrades to system fonts if the CDN is unreachable (offline demo still works). -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   RoamFlow — style.css
+   Palette: deep ocean / tropical green / warm sand / sunset
+   Type:    Fraunces (display) · Public Sans (UI) · IBM Plex Mono (fares & times)
+   ============================================================ */
+
+:root{
+  /* core palette */
+  --ink:#08222B;          /* deep ocean, near-black */
+  --ink-2:#123C48;
+  --ocean:#0E6B7D;
+  --ocean-2:#128BA0;
+  --palm:#1F8A6B;
+  --sand:#E3D1B2;
+  --sand-2:#F1E6D3;
+  --sunset:#E0703C;
+  --sunset-2:#F2A75C;
+  --paper:#FAF6EF;
+  --card:#FFFFFF;
+  --muted:#6C7F87;
+  --line:rgba(8,34,43,.10);
+  --line-2:rgba(8,34,43,.06);
+  --warn:#C2571F;
+  --warn-bg:#FDF1E6;
+  --good:#1F8A6B;
+
+  /* elevation */
+  --sh-1:0 1px 2px rgba(8,34,43,.05);
+  --sh-2:0 1px 2px rgba(8,34,43,.04), 0 14px 30px -18px rgba(8,34,43,.35);
+  --sh-3:0 2px 6px rgba(8,34,43,.06), 0 30px 60px -30px rgba(8,34,43,.45);
+
+  /* geometry */
+  --r-s:10px; --r-m:16px; --r-l:22px; --r-xl:28px;
+  --pad:clamp(16px,3.4vw,34px);
+
+  /* type */
+  --display:"Fraunces",ui-serif,Georgia,"Times New Roman",serif;
+  --ui:"Public Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--ui); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  overscroll-behavior-y:none;
+}
+img,svg{display:block;max-width:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+h1,h2,h3,h4{margin:0;font-family:var(--display);font-weight:600;letter-spacing:-.015em;line-height:1.12}
+p{margin:0}
+a{color:inherit}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.hide{display:none !important}
+:focus-visible{outline:2.5px solid var(--ocean-2);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
+
+/* ── boot splash ─────────────────────────────────────────── */
+.boot{position:fixed;inset:0;z-index:120;display:grid;place-content:center;justify-items:center;gap:14px;
+  background:radial-gradient(120% 90% at 50% 0%,#12495A 0%,var(--ink) 70%);color:var(--sand-2);
+  animation:bootOut .5s ease 1.05s forwards}
+.boot__mark{font-family:var(--display);font-size:34px;letter-spacing:.06em;border:1.5px solid rgba(227,209,178,.5);
+  width:76px;height:76px;display:grid;place-content:center;border-radius:50%;animation:pulse 1.4s ease infinite}
+.boot__text{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.72}
+@keyframes bootOut{to{opacity:0;visibility:hidden}}
+@keyframes pulse{50%{transform:scale(1.06);border-color:rgba(242,167,92,.8)}}
+
+/* ── app frame ───────────────────────────────────────────── */
+.app{min-height:100%}
+.stage{position:relative;min-height:100vh;padding-bottom:96px}
+
+.topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:12px;
+  padding:10px 16px calc(10px + env(safe-area-inset-top,0)) 16px;
+  background:rgba(250,246,239,.82);backdrop-filter:blur(14px) saturate(1.3);
+  border-bottom:1px solid var(--line-2)}
+.topbar__mark{font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.04em;
+  background:var(--ink);color:var(--sand-2);width:32px;height:32px;border-radius:9px;display:grid;place-content:center}
+.topbar__title{display:flex;flex-direction:column;line-height:1.2;min-width:0;flex:1}
+.topbar__title strong{font-family:var(--display);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar__title span{font-size:11px;color:var(--muted);letter-spacing:.04em}
+
+.iconbtn{width:36px;height:36px;border-radius:11px;display:grid;place-content:center;color:var(--ink-2);
+  border:1px solid var(--line);background:var(--card);transition:.18s}
+.iconbtn:hover{background:var(--sand-2);transform:translateY(-1px)}
+
+/* ── desktop rail ────────────────────────────────────────── */
+.rail{display:none}
+@media (min-width:1080px){
+  .app{display:grid;grid-template-columns:262px minmax(0,1fr)}
+  .topbar{display:none}
+  .dock{display:none !important}
+  .stage{padding-bottom:40px}
+  .rail{display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;padding:26px 18px;
+    background:linear-gradient(170deg,#0B2E38 0%,var(--ink) 60%);color:var(--sand-2)}
+}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none}
+.brand__mark{width:36px;height:36px;color:var(--sunset-2);flex:none}
+.brand__text{font-family:var(--display);font-size:19px;font-weight:600;display:flex;flex-direction:column;line-height:1.05}
+.brand__text em{font-family:var(--mono);font-style:normal;font-size:9.5px;letter-spacing:.24em;
+  text-transform:uppercase;opacity:.6;margin-top:3px}
+.rail__nav{display:flex;flex-direction:column;gap:2px}
+.navlink{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;color:rgba(241,230,211,.72);
+  font-weight:500;font-size:14.5px;text-align:left;transition:.18s}
+.navlink__ico{width:20px;text-align:center;opacity:.75;font-size:13px}
+.navlink:hover{background:rgba(255,255,255,.06);color:#fff}
+.navlink.is-active{background:rgba(242,167,92,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(242,167,92,.25)}
+.navlink.is-active .navlink__ico{opacity:1;color:var(--sunset-2)}
+.rail__trip{margin-top:auto;border-top:1px solid rgba(241,230,211,.14);padding-top:16px;font-size:13px}
+.rail__trip h4{font-size:15px;margin-bottom:6px}
+.rail__trip dl{display:grid;grid-template-columns:1fr auto;gap:5px 8px;margin:10px 0 0;font-family:var(--mono);font-size:11.5px}
+.rail__trip dt{color:rgba(241,230,211,.55)}
+.rail__trip dd{margin:0;text-align:right}
+.rail__foot{display:flex;gap:8px}
+.rail .btn--ghost{border-color:rgba(241,230,211,.28);color:var(--sand-2);flex:1}
+.rail .btn--ghost:hover{background:rgba(255,255,255,.08)}
+
+/* ── mobile dock ─────────────────────────────────────────── */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(6,1fr);
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom,0));
+  background:rgba(250,246,239,.9);backdrop-filter:blur(16px) saturate(1.4);border-top:1px solid var(--line)}
+.dock__b{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border-radius:12px;
+  font-size:9.5px;letter-spacing:.03em;color:var(--muted);font-weight:600;transition:.18s}
+.dock__b span{font-size:15px;line-height:1}
+.dock__b.is-active{color:var(--ink);background:var(--sand-2)}
+
+/* ── views ───────────────────────────────────────────────── */
+.view{display:none;padding:var(--pad);max-width:1180px;margin:0 auto}
+.view.is-active{display:block;animation:viewIn .34s cubic-bezier(.2,.7,.3,1)}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}}
+
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ocean);font-weight:500}
+.sechead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:34px 0 14px;flex-wrap:wrap}
+.sechead h2{font-size:clamp(21px,3vw,27px)}
+.sechead p{color:var(--muted);font-size:13.5px;max-width:52ch}
+.view > .sechead:first-of-type{margin-top:0}
+
+/* ── buttons ─────────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:999px;
+  font-weight:600;font-size:14px;border:1px solid transparent;transition:transform .16s,box-shadow .16s,background .16s;white-space:nowrap}
+.btn:hover{transform:translateY(-1.5px)}
+.btn:active{transform:translateY(0)}
+.btn--primary{background:var(--ink);color:var(--sand-2);box-shadow:var(--sh-2)}
+.btn--primary:hover{background:#0C303C}
+.btn--sun{background:var(--sunset);color:#fff;box-shadow:0 10px 24px -14px var(--sunset)}
+.btn--sun:hover{background:#D2612F}
+.btn--ghost{border-color:var(--line);background:var(--card);color:var(--ink)}
+.btn--ghost:hover{background:var(--sand-2)}
+.btn--sm{padding:7px 13px;font-size:12.5px}
+.btn--wide{width:100%}
+.btn[disabled]{opacity:.45;pointer-events:none}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:var(--sand-2);
+  color:var(--ink-2);font-size:11.5px;font-weight:600;letter-spacing:.01em}
+.chip--ocean{background:rgba(14,107,125,.1);color:var(--ocean)}
+.chip--sun{background:rgba(224,112,60,.12);color:var(--warn)}
+.chip--palm{background:rgba(31,138,107,.12);color:var(--good)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-1)}
+.pad{padding:clamp(16px,2.4vw,24px)}
+.grid{display:grid;gap:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+/* ── hero ────────────────────────────────────────────────── */
+.hero{position:relative;border-radius:var(--r-xl);overflow:hidden;color:#fff;isolation:isolate;
+  min-height:clamp(340px,52vw,440px);display:flex;flex-direction:column;justify-content:flex-end;
+  padding:clamp(20px,3vw,34px);box-shadow:var(--sh-3)}
+.hero__art{position:absolute;inset:0;z-index:-2}
+.hero__art svg{width:100%;height:100%;object-fit:cover}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,rgba(8,34,43,0) 30%,rgba(8,34,43,.72) 78%,rgba(8,34,43,.9) 100%)}
+.hero h1{font-size:clamp(31px,6vw,54px);font-weight:600;max-width:15ch;text-wrap:balance}
+.hero h1 em{font-style:italic;color:var(--sunset-2)}
+.hero p{margin-top:10px;max-width:44ch;color:rgba(255,255,255,.82);font-size:14.5px}
+.hero__eyebrow{color:var(--sand);font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;
+  text-transform:uppercase;margin-bottom:14px;display:flex;gap:10px;align-items:center}
+.hero__eyebrow::before{content:"";width:26px;height:1px;background:var(--sunset-2)}
+.hero__cta{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.hero__strip{display:flex;gap:22px;margin-top:22px;padding-top:16px;border-top:1px solid rgba(255,255,255,.18);flex-wrap:wrap}
+.hero__strip div{display:flex;flex-direction:column}
+.hero__strip b{font-family:var(--display);font-size:19px;font-weight:600}
+.hero__strip span{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+
+/* ── destination cards ───────────────────────────────────── */
+.dgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(255px,1fr))}
+.dcard{overflow:hidden;display:flex;flex-direction:column;transition:transform .22s cubic-bezier(.2,.7,.3,1),box-shadow .22s}
+.dcard:hover{transform:translateY(-4px);box-shadow:var(--sh-3)}
+.dcard__art{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--ink)}
+.dcard__art svg{width:100%;height:100%;transition:transform .5s cubic-bezier(.2,.7,.3,1)}
+.dcard:hover .dcard__art svg{transform:scale(1.06)}
+.dcard__tag{position:absolute;top:10px;left:10px;background:rgba(250,246,239,.92);color:var(--ink);
+  padding:4px 10px;border-radius:999px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.dcard__wx{position:absolute;top:10px;right:10px;background:rgba(8,34,43,.55);color:#fff;backdrop-filter:blur(6px);
+  padding:4px 10px;border-radius:999px;font-family:var(--mono);font-size:11px}
+.dcard__body{padding:15px 16px 17px;display:flex;flex-direction:column;gap:9px;flex:1}
+.dcard__body h3{font-size:19px}
+.dcard__body>p{font-size:13.2px;color:var(--muted)}
+.dcard__todo{font-size:12.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:3px}
+.dcard__todo b{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.dcard__stats{display:flex;gap:14px;font-family:var(--mono);font-size:11.5px;color:var(--ink-2);
+  border-top:1px dashed var(--line);padding-top:10px;margin-top:auto}
+.dcard__stats span{display:flex;flex-direction:column;gap:1px}
+.dcard__stats i{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+/* ── form ────────────────────────────────────────────────── */
+.form{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.field{display:flex;flex-direction:column;gap:6px}
+.field--full{grid-column:1/-1}
+.field label{font-family:var(--mono);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+.field input,.field select,.field textarea{
+  padding:11px 13px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--paper);
+  font-size:14.5px;transition:.16s;width:100%}
+.field input:focus,.field select:focus,.field textarea:focus{background:#fff;border-color:var(--ocean);outline:none;
+  box-shadow:0 0 0 3px rgba(14,107,125,.12)}
+.field textarea{resize:vertical;min-height:92px;line-height:1.6}
+.field .hint{font-size:11.5px;color:var(--muted)}
+.pillset{display:flex;flex-wrap:wrap;gap:7px}
+.pill{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);
+  font-size:13px;font-weight:500;transition:.16s}
+.pill:hover{border-color:var(--ocean);color:var(--ocean)}
+.pill.is-on{background:var(--ink);border-color:var(--ink);color:var(--sand-2)}
+.pill.is-on.pill--sun{background:var(--sunset);border-color:var(--sunset);color:#fff}
+
+/* ── route builder (signature) ───────────────────────────── */
+.route{position:relative;display:flex;flex-direction:column;gap:0}
+.node{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:13px 15px 13px 13px;
+  box-shadow:var(--sh-1);transition:box-shadow .18s,transform .18s,border-color .18s}
+.node:hover{box-shadow:var(--sh-2)}
+.node.is-drag{opacity:.35}
+.node.is-over{border-color:var(--sunset);transform:scale(1.008)}
+.node.is-must{border-color:rgba(224,112,60,.45);box-shadow:0 0 0 3px rgba(224,112,60,.08)}
+.node--anchor{background:linear-gradient(120deg,#0C3340,var(--ink));color:var(--sand-2);border-color:transparent}
+.node--anchor .node__sub,.node--anchor .node__idx i{color:rgba(241,230,211,.6)}
+.node__thumb{position:relative;width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--ink-2)}
+.node__thumb svg{width:100%;height:100%}
+.node__idx{position:absolute;bottom:-1px;right:-1px;background:var(--paper);color:var(--ink);
+  font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:7px 0 0 0}
+.node__main{min-width:0;display:flex;flex-direction:column;gap:7px}
+.node__title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.node__title h3{font-size:17.5px}
+.node__sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.02em}
+.node__tools{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.tool{width:29px;height:29px;border-radius:9px;border:1px solid var(--line);display:grid;place-content:center;
+  font-size:12px;color:var(--ink-2);background:var(--paper);transition:.15s}
+.tool:hover{background:var(--sand-2);border-color:var(--sand);transform:translateY(-1px)}
+.tool.is-on{background:var(--sunset);border-color:var(--sunset);color:#fff}
+.tool--drag{cursor:grab}
+.nights{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--paper);overflow:hidden}
+.nights button{width:26px;height:27px;font-size:14px;color:var(--ink-2);transition:.15s}
+.nights button:hover{background:var(--sand-2)}
+.nights span{font-family:var(--mono);font-size:11.5px;padding:0 4px;min-width:56px;text-align:center}
+.node__note{font-size:12.5px;color:var(--ink-2);background:var(--sand-2);border-radius:9px;padding:6px 10px;
+  display:flex;gap:7px;align-items:flex-start}
+.node__note::before{content:"✎";opacity:.5;font-size:11px}
+
+/* the connector: a ticket-stub spine */
+.leg{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;padding:0 15px 0 13px}
+.leg__spine{position:relative;display:flex;justify-content:center;padding:4px 0}
+.leg__spine::before{content:"";position:absolute;top:0;bottom:0;width:0;border-left:2px dashed rgba(8,34,43,.22)}
+.leg__mode{position:relative;width:32px;height:32px;border-radius:50%;background:var(--paper);
+  border:1.5px solid var(--line);display:grid;place-content:center;font-size:14px;margin:8px 0}
+.leg__card{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;min-height:52px}
+.leg__mode-name{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ocean);font-weight:600}
+.leg__data{font-family:var(--mono);font-size:12px;color:var(--ink-2);display:flex;gap:12px;flex-wrap:wrap}
+.leg__data b{font-weight:600}
+.leg__act{margin-left:auto;display:flex;gap:6px}
+.leg.is-long .leg__mode{border-color:var(--sunset);color:var(--warn);background:var(--warn-bg)}
+.leg.is-locked .leg__mode::after{content:"🔒";position:absolute;bottom:-6px;right:-8px;font-size:9px}
+
+.addstop{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;padding:8px 15px 0 13px}
+.addstop button{border:1.5px dashed var(--line);border-radius:var(--r-m);padding:12px;font-weight:600;font-size:13.5px;
+  color:var(--ocean);background:rgba(14,107,125,.03);transition:.18s;width:100%}
+.addstop button:hover{border-color:var(--ocean);background:rgba(14,107,125,.07)}
+
+/* ── transport cards ─────────────────────────────────────── */
+.tcard{border:1px solid var(--line);border-radius:var(--r-m);background:var(--card);padding:14px 15px;
+  display:flex;flex-direction:column;gap:10px;transition:.18s;position:relative;overflow:hidden}
+.tcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--ocean);opacity:.5}
+.tcard:hover{box-shadow:var(--sh-2);transform:translateY(-2px)}
+.tcard.is-picked{border-color:var(--ink);box-shadow:0 0 0 2px rgba(8,34,43,.08)}
+.tcard.is-picked::before{opacity:1;background:var(--sunset)}
+.tcard__top{display:flex;align-items:center;gap:10px}
+.tcard__ico{font-size:20px}
+.tcard__title{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.tcard__route{font-family:var(--display);font-size:16px;font-weight:600}
+.tcard__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;
+  border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);padding:9px 0}
+.tcard__grid div{display:flex;flex-direction:column;gap:1px}
+.tcard__grid i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tcard__grid b{font-family:var(--mono);font-size:13px;font-weight:600}
+.tcard__note{font-size:12px;color:var(--muted)}
+
+/* ── itinerary timeline ──────────────────────────────────── */
+.days{display:flex;flex-direction:column;gap:12px}
+.day{border:1px solid var(--line);border-radius:var(--r-l);background:var(--card);overflow:hidden;box-shadow:var(--sh-1)}
+.day.is-open{box-shadow:var(--sh-2)}
+.day__head{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:14px;align-items:center;
+  padding:14px 16px;width:100%;text-align:left;transition:background .18s}
+.day__head:hover{background:var(--sand-2)}
+.day__num{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--ink);
+  color:var(--sand-2);border-radius:13px;padding:8px 4px;line-height:1.05}
+.day__num b{font-family:var(--display);font-size:20px;font-weight:600}
+.day__num span{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}
+.day--travel .day__num{background:var(--ocean)}
+.day__info{min-width:0}
+.day__info h3{font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.day__meta{display:flex;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px}
+.day__right{display:flex;align-items:center;gap:12px}
+.day__cost{font-family:var(--mono);font-size:14px;font-weight:600;text-align:right}
+.day__cost i{display:block;font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.day__chev{transition:transform .25s;color:var(--muted);font-size:12px}
+.day.is-open .day__chev{transform:rotate(180deg)}
+.day__body{display:none;padding:2px 16px 18px}
+.day.is-open .day__body{display:block;animation:viewIn .26s ease}
+
+.tl{position:relative;padding-left:20px;margin-top:6px}
+.tl::before{content:"";position:absolute;left:5px;top:8px;bottom:14px;border-left:2px dotted rgba(8,34,43,.16)}
+.item{position:relative;display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:12px;align-items:flex-start;
+  padding:9px 10px 9px 0;border-radius:12px;transition:background .16s}
+.item:hover{background:var(--sand-2)}
+.item.is-drag{opacity:.4}
+.item.is-over{box-shadow:inset 0 2px 0 var(--sunset)}
+.item::before{content:"";position:absolute;left:-19px;top:17px;width:9px;height:9px;border-radius:50%;
+  background:var(--paper);border:2px solid var(--ocean)}
+.item--travel::before{border-color:var(--sunset);background:var(--sunset)}
+.item--meal::before{border-color:var(--palm)}
+.item__time{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);padding-top:2px;font-weight:500}
+.item__main{min-width:0}
+.item__main h4{font-family:var(--ui);font-size:14.5px;font-weight:600;display:flex;gap:7px;align-items:center}
+.item__main p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.item__side{display:flex;align-items:center;gap:6px}
+.item__cost{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.item__grab{opacity:0;transition:.15s;cursor:grab;color:var(--muted);font-size:13px;padding:2px 4px}
+.item:hover .item__grab,.item:focus-within .item__grab{opacity:1}
+.item__mv{display:flex;flex-direction:column;gap:1px}
+.item__mv button{font-size:9px;line-height:1;padding:2px 4px;color:var(--muted);border-radius:4px}
+.item__mv button:hover{background:var(--line);color:var(--ink)}
+
+.daykpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:12px 0 4px}
+.daykpi div{background:var(--paper);border-radius:12px;padding:9px 11px}
+.daykpi i{font-style:normal;display:block;font-family:var(--mono);font-size:9px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted)}
+.daykpi b{font-family:var(--mono);font-size:13.5px;font-weight:600}
+
+/* ── stats / glance ──────────────────────────────────────── */
+.glance{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:15px 16px;position:relative;overflow:hidden}
+.stat b{font-family:var(--display);font-size:clamp(23px,3.6vw,30px);font-weight:600;display:block;line-height:1}
+.stat i{font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--muted);display:block;margin-top:6px}
+.stat--ink{background:linear-gradient(140deg,#0C3340,var(--ink));border-color:transparent;color:var(--sand-2)}
+.stat--ink i{color:rgba(241,230,211,.6)}
+.stat__spark{position:absolute;right:-6px;bottom:-6px;font-size:34px;opacity:.1}
+
+/* ── warnings ────────────────────────────────────────────── */
+.warns{display:flex;flex-direction:column;gap:8px}
+.warn{display:flex;gap:11px;align-items:flex-start;padding:11px 14px;border-radius:14px;background:var(--warn-bg);
+  border:1px solid rgba(224,112,60,.22);font-size:13.2px;color:#7A3C15}
+.warn--info{background:rgba(14,107,125,.06);border-color:rgba(14,107,125,.18);color:var(--ink-2)}
+.warn--good{background:rgba(31,138,107,.08);border-color:rgba(31,138,107,.2);color:#14624C}
+.warn b{display:block;font-size:13.2px}
+.warn span{opacity:.8;font-size:12.3px}
+.warn__ico{font-size:14px;line-height:1.3}
+
+/* ── score ───────────────────────────────────────────────── */
+.score{display:grid;gap:20px;grid-template-columns:minmax(0,190px) minmax(0,1fr);align-items:center}
+@media (max-width:640px){.score{grid-template-columns:1fr}}
+.score__dial{position:relative;display:grid;place-items:center}
+.score__dial svg{width:100%;max-width:180px;transform:rotate(-90deg)}
+.score__val{position:absolute;text-align:center}
+.score__val b{font-family:var(--display);font-size:38px;font-weight:600;display:block;line-height:1}
+.score__val i{font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:11px}
+.bar__top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px}
+.bar__top span{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.bar__track{height:7px;border-radius:999px;background:var(--sand-2);overflow:hidden}
+.bar__fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--ocean),var(--palm));
+  width:0;transition:width .9s cubic-bezier(.2,.7,.3,1)}
+.bar--low .bar__fill{background:linear-gradient(90deg,var(--sunset-2),var(--sunset))}
+
+/* ── budget ──────────────────────────────────────────────── */
+.bdash{display:grid;gap:16px;grid-template-columns:minmax(0,320px) minmax(0,1fr)}
+@media (max-width:840px){.bdash{grid-template-columns:1fr}}
+.dial{display:grid;place-items:center;position:relative;padding:8px 0}
+.dial svg{width:100%;max-width:250px;transform:rotate(-90deg)}
+.dial__c{fill:none;stroke-linecap:round}
+.dial__mid{position:absolute;text-align:center}
+.dial__mid i{font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.dial__mid b{font-family:var(--display);font-size:clamp(26px,4.4vw,34px);font-weight:600;display:block;line-height:1.1}
+.dial__mid small{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.split{display:flex;flex-direction:column;gap:12px}
+.splitrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center}
+.splitrow__dot{width:11px;height:11px;border-radius:4px}
+.splitrow__name{font-size:13.5px;font-weight:500}
+.splitrow__track{grid-column:1/-1;height:6px;border-radius:999px;background:var(--sand-2);overflow:hidden;margin-top:-4px}
+.splitrow__track i{display:block;height:100%;border-radius:999px;width:0;transition:width .8s cubic-bezier(.2,.7,.3,1)}
+.splitrow__amt{font-family:var(--mono);font-size:13px;font-weight:600}
+.splitrow__pct{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+
+/* ── map ─────────────────────────────────────────────────── */
+.mapwrap{position:relative;border-radius:var(--r-xl);overflow:hidden;background:linear-gradient(180deg,#0B3240,#071E26);
+  border:1px solid rgba(255,255,255,.06);box-shadow:var(--sh-3)}
+.mapwrap svg{width:100%;height:auto;max-height:74vh;display:block}
+.map-sea{fill:url(#seaGrad)}
+.map-land{fill:#123C48;stroke:rgba(227,209,178,.22);stroke-width:.8}
+.map-graticule{stroke:rgba(227,209,178,.07);stroke-width:.5;fill:none}
+.map-route{fill:none;stroke:var(--sunset-2);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:7 6;
+  animation:dash 26s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-260}}
+.map-route--ghost{stroke:rgba(242,167,92,.22);stroke-dasharray:none;stroke-width:5}
+.map-pin{fill:var(--paper);stroke:var(--sunset);stroke-width:2}
+.map-pin--start{fill:var(--sunset);stroke:var(--paper)}
+.map-num{fill:var(--ink);font-family:var(--mono);font-size:9px;font-weight:600;text-anchor:middle}
+.map-num--start{fill:var(--paper)}
+.map-label{fill:var(--sand-2);font-family:var(--ui);font-size:11px;font-weight:600;paint-order:stroke;
+  stroke:rgba(7,30,38,.85);stroke-width:3.4;stroke-linejoin:round}
+.map-mode{font-size:11px}
+.maplegend{display:flex;gap:14px;flex-wrap:wrap;padding:12px 16px;background:rgba(7,30,38,.72);
+  color:var(--sand-2);font-family:var(--mono);font-size:11px;border-top:1px solid rgba(255,255,255,.07)}
+.maptools{position:absolute;top:12px;right:12px;display:flex;gap:6px;z-index:2}
+.maptools .btn{background:rgba(250,246,239,.92);color:var(--ink);border-color:transparent}
+
+/* ── packing / notes / lists ─────────────────────────────── */
+.checks{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
+.check{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--card);
+  border:1px solid var(--line);font-size:13.5px;transition:.16s;cursor:pointer}
+.check:hover{border-color:var(--ocean)}
+.check input{accent-color:var(--ocean);width:16px;height:16px;flex:none}
+.check.is-done{background:var(--sand-2);color:var(--muted);text-decoration:line-through;border-color:transparent}
+.check__cat{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.listrow{display:flex;gap:10px;align-items:center;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.listrow__main{flex:1;min-width:0}
+.listrow__main b{display:block;font-size:14px}
+.listrow__main span{font-size:12.5px;color:var(--muted)}
+
+/* ── option cards (optimizer) ────────────────────────────── */
+.opts{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.opt{border:1px solid var(--line);border-radius:var(--r-l);padding:16px;background:var(--card);
+  display:flex;flex-direction:column;gap:11px;transition:.2s}
+.opt:hover{box-shadow:var(--sh-2);transform:translateY(-2px)}
+.opt.is-picked{border-color:var(--ink);box-shadow:0 0 0 2px rgba(8,34,43,.07)}
+.opt__badge{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.opt__route{font-size:13px;line-height:1.7;color:var(--ink-2)}
+.opt__route b{font-weight:600}
+.opt__nums{display:flex;gap:16px;font-family:var(--mono);font-size:12.5px;border-top:1px dashed var(--line);padding-top:10px}
+.opt__nums i{font-style:normal;display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.proscons{display:flex;flex-direction:column;gap:4px;font-size:12.4px}
+.proscons div{display:flex;gap:7px;align-items:flex-start}
+.proscons .p{color:#14624C}
+.proscons .c{color:#7A3C15}
+
+/* ── sheet / modal ───────────────────────────────────────── */
+.sheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:720px){.sheet{align-items:center}}
+.sheet__scrim{position:absolute;inset:0;background:rgba(8,34,43,.45);backdrop-filter:blur(3px);animation:fade .2s}
+.sheet__panel{position:relative;background:var(--paper);width:min(680px,100%);max-height:88vh;display:flex;flex-direction:column;
+  border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:var(--sh-3);animation:sheetUp .3s cubic-bezier(.2,.8,.3,1)}
+@media (min-width:720px){.sheet__panel{border-radius:var(--r-xl)}}
+@keyframes sheetUp{from{transform:translateY(28px);opacity:0}}
+@keyframes fade{from{opacity:0}}
+.sheet__head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 12px;
+  border-bottom:1px solid var(--line-2)}
+.sheet__head h2{font-size:20px}
+.sheet__body{padding:16px 20px 24px;overflow:auto}
+.searchbox{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;margin-bottom:12px}
+.picklist{display:grid;gap:8px;max-height:46vh;overflow:auto;padding-right:2px}
+.pickrow{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:11px;align-items:center;padding:9px;
+  border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left;transition:.16s;width:100%}
+.pickrow:hover{border-color:var(--ocean);background:#fff;transform:translateX(2px)}
+.pickrow__art{width:46px;height:46px;border-radius:11px;overflow:hidden}
+.pickrow__art svg{width:100%;height:100%}
+.pickrow b{font-size:14.5px;display:block}
+.pickrow span{font-size:12px;color:var(--muted)}
+
+/* ── loader ──────────────────────────────────────────────── */
+.loader{position:fixed;inset:0;z-index:110;display:grid;place-items:center;background:rgba(8,34,43,.58);backdrop-filter:blur(5px);animation:fade .2s}
+.loader__card{background:var(--paper);border-radius:var(--r-xl);padding:30px 34px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:var(--sh-3);width:min(320px,86vw)}
+.loader__compass{width:74px;height:74px;animation:spin 3.6s cubic-bezier(.6,0,.4,1) infinite}
+@keyframes spin{to{transform:rotate(720deg)}}
+.lc-ring{fill:none;stroke:var(--line);stroke-width:2}
+.lc-ring--out{stroke-dasharray:4 9;stroke:var(--sand)}
+.lc-needle{fill:var(--sunset)}
+.loader__msg{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.loader__bar{width:100%;height:4px;border-radius:999px;background:var(--sand-2);overflow:hidden}
+.loader__bar i{display:block;height:100%;width:40%;border-radius:999px;background:linear-gradient(90deg,var(--ocean),var(--sunset));
+  animation:slide 1.25s cubic-bezier(.5,0,.5,1) infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(280%)}}
+
+/* ── toast ───────────────────────────────────────────────── */
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0));transform:translate(-50%,20px);
+  background:var(--ink);color:var(--sand-2);padding:11px 18px;border-radius:999px;font-size:13.5px;font-weight:500;
+  box-shadow:var(--sh-3);opacity:0;pointer-events:none;transition:.28s cubic-bezier(.2,.8,.3,1);z-index:130;max-width:88vw;text-align:center}
+.toast.is-on{opacity:1;transform:translate(-50%,0)}
+@media (min-width:1080px){.toast{bottom:28px}}
+
+/* ── print ───────────────────────────────────────────────── */
+@media print{
+  .rail,.dock,.topbar,.maptools,.sheet,.loader,.toast,.boot,.btn,.tool,.item__grab,.item__mv{display:none !important}
+  body{background:#fff}
+  .app{display:block}
+  .view{display:block !important;page-break-before:always;max-width:none;padding:0 0 18px}
+  #view-home{page-break-before:avoid}
+  .day__body{display:block !important}
+  .card,.day,.node,.stat{box-shadow:none;border-color:#ccc}
+  .hero{min-height:210px;color:#000}
+  .hero::after{background:none}
+  .hero__art{display:none}
+  .hero h1,.hero p,.hero__strip b{color:#000}
+}
+
+</style>
+</head>
+<body>
+
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="boot__mark">RF</div>
+  <p class="boot__text">Charting the archipelago…</p>
+</div>
+
+<div class="app" id="app">
+
+  <!-- ── Desktop rail ─────────────────────────────────────────── -->
+  <aside class="rail">
+    <a class="brand" href="#home" data-go="home">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none"><path d="M4 22c4-9 9-14 24-18-3 15-9 21-18 24l-2-4-4-2z" fill="currentColor" opacity=".9"/><circle cx="18" cy="12" r="2.6" fill="#FAF6EF"/></svg>
+      </span>
+      <span class="brand__text">RoamFlow<em>Philippines</em></span>
+    </a>
+
+    <nav class="rail__nav" aria-label="Sections">
+      <button class="navlink is-active" data-go="home"><span class="navlink__ico">◉</span> Home</button>
+      <button class="navlink" data-go="plan"><span class="navlink__ico">✎</span> Plan</button>
+      <button class="navlink" data-go="itinerary"><span class="navlink__ico">☰</span> Itinerary</button>
+      <button class="navlink" data-go="map"><span class="navlink__ico">◈</span> Map</button>
+      <button class="navlink" data-go="budget"><span class="navlink__ico">₱</span> Budget</button>
+      <button class="navlink" data-go="more"><span class="navlink__ico">⋯</span> More</button>
+    </nav>
+
+    <div class="rail__trip" id="railTrip"></div>
+
+    <div class="rail__foot">
+      <button class="btn btn--ghost btn--sm" data-act="save-trip">Save trip</button>
+      <button class="btn btn--ghost btn--sm" data-act="share-trip">Share</button>
+    </div>
+  </aside>
+
+  <!-- ── Main stage ───────────────────────────────────────────── -->
+  <main class="stage" id="stage">
+
+    <header class="topbar">
+      <span class="topbar__mark" aria-hidden="true">RF</span>
+      <div class="topbar__title">
+        <strong id="topTripName">RoamFlow</strong>
+        <span id="topTripMeta" class="mono"></span>
+      </div>
+      <button class="iconbtn" data-act="save-trip" title="Save trip" aria-label="Save trip">⌾</button>
+    </header>
+
+    <section class="view is-active" id="view-home"></section>
+    <section class="view" id="view-plan"></section>
+    <section class="view" id="view-itinerary"></section>
+    <section class="view" id="view-map"></section>
+    <section class="view" id="view-budget"></section>
+    <section class="view" id="view-more"></section>
+
+  </main>
+</div>
+
+<!-- ── Mobile dock ────────────────────────────────────────────── -->
+<nav class="dock" aria-label="Sections">
+  <button class="dock__b is-active" data-go="home"><span>◉</span>Home</button>
+  <button class="dock__b" data-go="plan"><span>✎</span>Plan</button>
+  <button class="dock__b" data-go="itinerary"><span>☰</span>Days</button>
+  <button class="dock__b" data-go="map"><span>◈</span>Map</button>
+  <button class="dock__b" data-go="budget"><span>₱</span>Budget</button>
+  <button class="dock__b" data-go="more"><span>⋯</span>More</button>
+</nav>
+
+<!-- ── Overlays ───────────────────────────────────────────────── -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet__scrim" data-act="close-sheet"></div>
+  <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header class="sheet__head">
+      <h2 id="sheetTitle"></h2>
+      <button class="iconbtn" data-act="close-sheet" aria-label="Close">✕</button>
+    </header>
+    <div class="sheet__body" id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="loader" id="loader" hidden>
+  <div class="loader__card">
+    <svg class="loader__compass" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="34" class="lc-ring"/>
+      <circle cx="50" cy="50" r="46" class="lc-ring lc-ring--out"/>
+      <path d="M50 22 L58 50 L50 78 L42 50 Z" class="lc-needle"/>
+    </svg>
+    <p class="loader__msg" id="loaderMsg">Plotting your route…</p>
+    <div class="loader__bar"><i></i></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ============================================================================
+   RoamFlow — app.js
+   A dependency-free, front-end-only trip planner for Philippine island routes.
+
+   Module map (all inside one IIFE, exposed on window.RoamFlow for debugging):
+     Util   — formatting, dates, dom helpers
+     Data   — destination catalogue, transport modes, curated route links
+     Geo    — distance + map projection
+     Art    — procedural SVG scenery (stands in for destination photography)
+     Engine — legs, itinerary, budget, warnings, health score, optimisers
+     Store  — localStorage persistence (trips, packing, notes, ui state)
+     Weather— mock provider with a single swap-in point for a real API
+     Views  — one render function per screen
+     App    — state, events, drag & drop, navigation, boot
+   ========================================================================== */
+(function () {
+'use strict';
+
+/* ==========================================================================
+   1. UTIL
+   ========================================================================== */
+const $  = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const sum = (arr, f) => arr.reduce((t, x) => t + (f ? f(x) : x), 0);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+const CURRENCIES = {
+  PHP: { sym: '\u20B1', rate: 1,      dp: 0 },
+  USD: { sym: '$',      rate: 0.0172, dp: 2 },
+  EUR: { sym: '\u20AC', rate: 0.0159, dp: 2 },
+  SGD: { sym: 'S$',     rate: 0.0231, dp: 2 },
+  AUD: { sym: 'A$',     rate: 0.0263, dp: 2 },
+  JPY: { sym: '\u00A5', rate: 2.62,   dp: 0 }
+};
+let CUR = 'PHP';
+/* money() always receives PHP and converts on the way out, so the whole engine
+   can stay in one base currency. */
+function money(php, opts) {
+  const c = CURRENCIES[CUR] || CURRENCIES.PHP;
+  const v = php * c.rate;
+  const dp = (opts && opts.dp != null) ? opts.dp : c.dp;
+  return c.sym + v.toLocaleString('en-PH', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+function hrs(h) {
+  const m = Math.round(h * 60);
+  const H = Math.floor(m / 60), M = m % 60;
+  return H ? (H + 'h' + (M ? ' ' + M + 'm' : '')) : M + 'm';
+}
+function hm(t) { /* decimal hours -> 06:30 AM */
+  let h = Math.floor(t) % 24, m = Math.round((t - Math.floor(t)) * 60);
+  if (m === 60) { m = 0; h = (h + 1) % 24; }
+  const ap = h >= 12 ? 'PM' : 'AM'; let hh = h % 12; if (hh === 0) hh = 12;
+  return String(hh).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ' ' + ap;
+}
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const iso = d => d.toISOString().slice(0, 10);
+const parseISO = s => { const p = String(s).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
+const addDays = (s, n) => { const d = parseISO(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000);
+function fmtDate(s, long) {
+  const d = parseISO(s);
+  return DOW[d.getUTCDay()] + ', ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate() + (long ? ' ' + d.getUTCFullYear() : '');
+}
+function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
+
+/* ==========================================================================
+   2. DATA — transport modes, travel styles, destinations, curated links
+   ========================================================================== */
+const MODES = {
+  flight:  { icon: '\u2708\uFE0F', label: 'Flight',  speed: 550, base: 1750, perKm: 4.6, wait: 2.6, color: '#128BA0' },
+  ferry:   { icon: '\u26F4\uFE0F', label: 'Ferry',   speed: 32,  base: 180,  perKm: 4.2, wait: 1.1, color: '#0E6B7D' },
+  bus:     { icon: '\uD83D\uDE8C', label: 'Bus',     speed: 46,  base: 60,   perKm: 2.3, wait: 0.5, color: '#1F8A6B' },
+  van:     { icon: '\uD83D\uDE90', label: 'Van',     speed: 55,  base: 90,   perKm: 3.1, wait: 0.3, color: '#2E9B79' },
+  train:   { icon: '\uD83D\uDE86', label: 'Train',   speed: 50,  base: 40,   perKm: 1.6, wait: 0.4, color: '#4C8FA3' },
+  car:     { icon: '\uD83D\uDE97', label: 'Car',     speed: 52,  base: 0,    perKm: 4.4, wait: 0.2, color: '#7A8E96' },
+  taxi:    { icon: '\uD83D\uDE95', label: 'Taxi',    speed: 45,  base: 60,   perKm: 14,  wait: 0.1, color: '#C2894A' },
+  scooter: { icon: '\uD83C\uDFCD\uFE0F', label: 'Scooter', speed: 38, base: 0, perKm: 1.4, wait: 0.2, color: '#E0703C' }
+};
+const MODE_KEYS = Object.keys(MODES);
+
+const STYLES = {
+  backpacker:  { label: 'Backpacker',  room: 450,  food: 350,  act: 0.55, room2: 2, note: 'Fan rooms, hostels, street food' },
+  budget:      { label: 'Budget',      room: 800,  food: 580,  act: 0.85, room2: 2, note: 'Aircon guesthouses, local eateries' },
+  comfortable: { label: 'Comfortable', room: 1800, food: 950,  act: 1.15, room2: 2, note: 'Boutique hotels, sit-down meals' },
+  luxury:      { label: 'Luxury',      room: 4500, food: 2200, act: 1.6,  room2: 2, note: 'Resorts, private transfers, fine dining' }
+};
+const INTERESTS = [
+  ['beaches', '\uD83C\uDFD6\uFE0F', 'Beaches'], ['nature', '\uD83C\uDF3F', 'Nature'],
+  ['adventure', '\uD83E\uDDD7', 'Adventure'], ['food', '\uD83C\uDF5C', 'Food'],
+  ['culture', '\uD83C\uDFDB\uFE0F', 'Culture'], ['nightlife', '\uD83C\uDF78', 'Nightlife'],
+  ['photography', '\uD83D\uDCF7', 'Photography'], ['relaxation', '\uD83E\uDDD8', 'Relaxation'],
+  ['history', '\uD83D\uDCDC', 'History']
+];
+const PREFS = [
+  ['cheapest', 'Cheapest'], ['fastest', 'Fastest'], ['balanced', 'Balanced'],
+  ['noflights', 'No flights'], ['custom', 'Custom']
+];
+
+/* a(title, interest tag, cost PHP/person, hours, icon) */
+const a = (t, tag, cost, dur, icon) => ({ t: t, tag: tag, cost: cost, dur: dur, icon: icon });
+const DESTS = [
+  { id:'davao', name:'Davao', region:'Mindanao', lat:7.19, lng:125.46, air:1, port:1, terrain:'city',
+    pal:['#123C4C','#1C7186','#1B5E4A','#F2A75C'], nights:2, daily:1900,
+    blurb:'Durian, deep-sea seafood and Mt. Apo on the skyline.',
+    tags:['food','nature','culture','adventure'],
+    acts:[a('Eden Nature Park','nature',650,4,'\uD83C\uDF3F'),a('Philippine Eagle Center','nature',150,2,'\uD83E\uDD85'),
+          a('Roxas Ave night market','food',300,2,'\uD83C\uDF62'),a("People's Park","culture",0,1,'\uD83C\uDFDE\uFE0F'),
+          a('Samal Island hop','beaches',900,6,'\uD83C\uDFDD\uFE0F'),a('Crocodile Park','nature',450,2,'\uD83D\uDC0A')],
+    wx:{c:31,rain:40,hum:'High',icon:'\u26C5'} },
+
+  { id:'cdo', name:'Cagayan de Oro', short:'CDO', region:'Mindanao', lat:8.48, lng:124.65, air:1, port:1, terrain:'river',
+    pal:['#0F3A48','#1B7E7C','#2A7A4E','#F0B06A'], nights:1, daily:1700,
+    blurb:'Whitewater capital of the south, with a serious night-market habit.',
+    tags:['adventure','food','culture'],
+    acts:[a('Cagayan River rafting','adventure',1200,4,'\uD83D\uDEA3'),a('Divine Mercy Shrine','culture',0,2,'\u26EA'),
+          a('Gaston Park & Cathedral','culture',0,1,'\uD83C\uDF33'),a('Dahilayan zipline','adventure',950,5,'\uD83D\uDEDD\uFE0F'),
+          a('Divisoria night market','food',280,2,'\uD83C\uDF5C')],
+    wx:{c:30,rain:35,hum:'High',icon:'\uD83C\uDF24\uFE0F'} },
+
+  { id:'camiguin', name:'Camiguin', region:'Mindanao', lat:9.17, lng:124.73, air:0, port:1, terrain:'volcano',
+    pal:['#123E4E','#1B7F92','#276B4A','#F2A75C'], nights:2, daily:1500,
+    blurb:'Seven volcanoes, one small island, zero traffic lights.',
+    tags:['beaches','nature','relaxation','photography'],
+    acts:[a('White Island sandbar','beaches',400,3,'\uD83C\uDFD6\uFE0F'),a('Katibawasan Falls','nature',75,2,'\uD83D\uDCA6'),
+          a('Sunken Cemetery at sunset','photography',50,1,'\u271D\uFE0F'),a('Ardent Hot Springs','relaxation',100,2,'\u2668\uFE0F'),
+          a('Mantigue Island snorkel','beaches',550,4,'\uD83D\uDC20'),a('Old Volcano Stations walk','adventure',50,2,'\uD83C\uDF0B')],
+    wx:{c:29,rain:45,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'dumaguete', name:'Dumaguete', region:'Negros', lat:9.31, lng:123.31, air:1, port:1, terrain:'coast',
+    pal:['#0E3C4C','#1A7E93','#2C7D57','#EFA35E'], nights:1, daily:1600,
+    blurb:'A university town that runs on coffee, boulevard walks and dive boats.',
+    tags:['food','adventure','culture','relaxation'],
+    acts:[a('Rizal Boulevard sunset','relaxation',0,1,'\uD83C\uDF05'),a('Apo Island turtles','adventure',1500,7,'\uD83D\uDC22'),
+          a('Casaroro Falls','nature',300,4,'\uD83D\uDCA7'),a('Silliman campus walk','culture',0,2,'\uD83C\uDF93'),
+          a('Sans Rival silvanas','food',250,1,'\uD83C\uDF70')],
+    wx:{c:30,rain:30,hum:'Moderate',icon:'\uD83C\uDF24\uFE0F'} },
+
+  { id:'siquijor', name:'Siquijor', region:'Central Visayas', lat:9.20, lng:123.52, air:0, port:1, terrain:'island',
+    pal:['#0E4152','#1B8AA0','#2A8259','#F5B571'], nights:2, daily:1400,
+    blurb:'Turquoise water, folk healers and a 72 km loop made for two wheels.',
+    tags:['beaches','nature','relaxation','photography'],
+    acts:[a('Cambugahay Falls swing','nature',50,2,'\uD83D\uDC99'),a('Salagdoong Beach cliff jump','adventure',100,3,'\uD83C\uDF0A'),
+          a('Old Enchanted Balete Tree','culture',20,1,'\uD83C\uDF33'),a('Lazi Convent','history',20,1,'\u26EA'),
+          a('Island loop by scooter','adventure',500,6,'\uD83C\uDFCD\uFE0F'),a('Paliton Beach sunset','relaxation',0,2,'\uD83C\uDF07')],
+    wx:{c:30,rain:25,hum:'Moderate',icon:'\u2600\uFE0F'} },
+
+  { id:'cebu', name:'Cebu', region:'Central Visayas', lat:10.31, lng:123.89, air:1, port:1, terrain:'city',
+    pal:['#11384A','#1E7E97','#256E4E','#F2A75C'], nights:2, daily:2100,
+    blurb:'The archipelago\u2019s busiest crossroads \u2014 canyons north, sardines south.',
+    tags:['adventure','food','history','nightlife'],
+    acts:[a('Kawasan canyoneering','adventure',1800,8,'\uD83C\uDFDE\uFE0F'),a("Magellan\u2019s Cross & Basilica",'history',0,2,'\u271D\uFE0F'),
+          a('Temple of Leah','culture',120,2,'\uD83C\uDFDB\uFE0F'),a('Larsian BBQ dinner','food',320,1,'\uD83C\uDF56'),
+          a('Moalboal sardine run','adventure',1200,6,'\uD83D\uDC1F'),a('Sirao flower garden','photography',100,2,'\uD83C\uDF3C')],
+    wx:{c:31,rain:20,hum:'Moderate',icon:'\u2600\uFE0F'} },
+
+  { id:'bohol', name:'Bohol', region:'Central Visayas', lat:9.85, lng:124.14, air:1, port:1, terrain:'hills',
+    pal:['#123F4E','#1D8194','#2E7B4F','#EFAE68'], nights:2, daily:1800,
+    blurb:'Chocolate Hills inland, Panglao\u2019s dive walls a jeep ride away.',
+    tags:['nature','beaches','food','culture'],
+    acts:[a('Chocolate Hills viewpoint','nature',100,3,'\uD83C\uDF6B'),a('Loboc River lunch cruise','food',850,2,'\uD83D\uDEA4'),
+          a('Tarsier Sanctuary','nature',120,1,'\uD83D\uDC12'),a('Alona Beach, Panglao','beaches',0,3,'\uD83C\uDFDD\uFE0F'),
+          a('Hinagdanan Cave swim','adventure',75,1,'\uD83D\uDD73\uFE0F')],
+    wx:{c:30,rain:28,hum:'Moderate',icon:'\uD83C\uDF24\uFE0F'} },
+
+  { id:'siargao', name:'Siargao', region:'Mindanao', lat:9.85, lng:126.05, air:1, port:1, terrain:'surf',
+    pal:['#0D4050','#1B8FA6','#2C8A5C','#F5B571'], nights:3, daily:2200,
+    blurb:'Cloud 9 swell, coconut roads and lagoons the colour of bottle glass.',
+    tags:['beaches','adventure','nightlife','relaxation'],
+    acts:[a('Cloud 9 surf lesson','adventure',1000,3,'\uD83C\uDFC4'),a('Sugba Lagoon day trip','nature',1500,6,'\uD83D\uDC9A'),
+          a('Naked\u2013Daku\u2013Guyam hop','beaches',1600,6,'\u26F5'),a('Magpupungko rock pools','nature',100,3,'\uD83E\uDEA8'),
+          a('Pacifico sunset','relaxation',0,2,'\uD83C\uDF05')],
+    wx:{c:29,rain:50,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'iligan', name:'Iligan', region:'Mindanao', lat:8.23, lng:124.24, air:0, port:1, terrain:'falls',
+    pal:['#103A46','#1A7789','#2A7A4E','#EFA35E'], nights:1, daily:1300,
+    blurb:'City of Majestic Waterfalls \u2014 twenty-odd of them within an hour.',
+    tags:['nature','adventure'],
+    acts:[a('Maria Cristina Falls','nature',50,2,'\uD83D\uDCA6'),a('Tinago Falls descent','nature',150,3,'\uD83D\uDCA7'),
+          a('Timoga cold springs','relaxation',100,2,'\uD83C\uDFCA')],
+    wx:{c:30,rain:38,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'dipolog', name:'Dipolog', region:'Zamboanga Peninsula', lat:8.59, lng:123.34, air:1, port:1, terrain:'coast',
+    pal:['#0F3B4B','#1C7D90','#2B7C55','#F0B06A'], nights:1, daily:1400,
+    blurb:'Gateway to Dakak\u2019s cove and Rizal\u2019s exile town next door.',
+    tags:['beaches','history','relaxation'],
+    acts:[a('Dakak Park Beach','beaches',900,5,'\uD83C\uDFD6\uFE0F'),a('Rizal Shrine, Dapitan','history',100,2,'\uD83D\uDDFF'),
+          a('Sunset Boulevard walk','relaxation',0,1,'\uD83C\uDF07')],
+    wx:{c:30,rain:33,hum:'Moderate',icon:'\u26C5'} },
+
+  { id:'bacolod', name:'Bacolod', region:'Negros', lat:10.67, lng:122.95, air:1, port:1, terrain:'heritage',
+    pal:['#123D4B','#1D7C8E','#2F7C52','#F2A75C'], nights:1, daily:1500,
+    blurb:'Sugar-baron ruins, and the best chicken inasal argument in the country.',
+    tags:['food','history','culture'],
+    acts:[a('The Ruins at golden hour','history',150,2,'\uD83C\uDFDB\uFE0F'),a('Manokan Country inasal','food',250,1,'\uD83C\uDF57'),
+          a('Mambukal hot springs','relaxation',150,4,'\u2668\uFE0F')],
+    wx:{c:31,rain:30,hum:'Moderate',icon:'\u26C5'} },
+
+  { id:'iloilo', name:'Iloilo', region:'Panay', lat:10.72, lng:122.56, air:1, port:1, terrain:'heritage',
+    pal:['#113B4A','#1C7C90','#2E7A50','#EFAE68'], nights:2, daily:1600,
+    blurb:'Baroque churches, a riverside esplanade and batchoy at breakfast.',
+    tags:['food','history','culture','relaxation'],
+    acts:[a('Miagao Church','history',50,3,'\u26EA'),a('Esplanade riverside walk','relaxation',0,1,'\uD83D\uDEB6'),
+          a('La Paz batchoy','food',150,1,'\uD83C\uDF72'),a('Gigantes Islands day trip','beaches',1800,10,'\uD83C\uDFDD\uFE0F')],
+    wx:{c:31,rain:27,hum:'Moderate',icon:'\u2600\uFE0F'} },
+
+  { id:'coron', name:'Coron', region:'Palawan', lat:11.99, lng:120.20, air:1, port:1, terrain:'karst',
+    pal:['#0D3E52','#1A88A2','#28855C','#F5B571'], nights:3, daily:2400,
+    blurb:'Limestone walls, wartime wrecks and lakes you swim into through a crack.',
+    tags:['nature','adventure','photography','beaches'],
+    acts:[a('Kayangan Lake','nature',900,4,'\uD83D\uDC8E'),a('Wreck dive, Sangat','adventure',3500,6,'\uD83E\uDD3F'),
+          a('Twin Lagoon','nature',800,3,'\uD83C\uDFDE\uFE0F'),a('Mt Tapyas sunset climb','photography',0,2,'\uD83C\uDF04')],
+    wx:{c:30,rain:42,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'elnido', name:'El Nido', region:'Palawan', lat:11.18, lng:119.40, air:1, port:1, terrain:'karst',
+    pal:['#0D4154','#1B8CA4','#2A895E','#F5B571'], nights:3, daily:2500,
+    blurb:'Bacuit Bay: lagoons, limestone and a beach for every mood.',
+    tags:['beaches','nature','photography','relaxation'],
+    acts:[a('Tour A lagoons','beaches',1400,8,'\uD83D\uDEF6'),a('Nacpan Beach','beaches',400,4,'\uD83C\uDFD6\uFE0F'),
+          a('Las Cabanas sunset','relaxation',100,2,'\uD83C\uDF05'),a('Taraw cliff climb','adventure',700,3,'\uD83E\uDDD7')],
+    wx:{c:30,rain:44,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'boracay', name:'Boracay', region:'Panay', lat:11.97, lng:121.92, air:1, port:1, terrain:'beach',
+    pal:['#0F4356','#1D8FA8','#2C8B60','#F7BB7A'], nights:2, daily:2600,
+    blurb:'Four kilometres of powder sand, and the sunsets everyone came for.',
+    tags:['beaches','nightlife','relaxation','food'],
+    acts:[a('White Beach paraw sail','relaxation',900,2,'\u26F5'),a('Puka Shell Beach','beaches',150,3,'\uD83D\uDC1A'),
+          a('Bulabog kitesurfing','adventure',2500,3,'\uD83E\uDE81'),a("D'Talipapa seafood",'food',600,2,'\uD83E\uDD90')],
+    wx:{c:31,rain:22,hum:'Moderate',icon:'\u2600\uFE0F'} },
+
+  { id:'manila', name:'Manila', region:'Luzon', lat:14.60, lng:120.98, air:1, port:1, terrain:'city',
+    pal:['#123846','#1B7286','#2A6B4C','#EFA35E'], nights:2, daily:2200,
+    blurb:'Walled city, night markets and the country\u2019s loudest bay sunset.',
+    tags:['history','food','culture','nightlife'],
+    acts:[a('Intramuros bamboo bike tour','history',600,3,'\uD83D\uDEB2'),a('National Museum complex','culture',0,3,'\uD83C\uDFDB\uFE0F'),
+          a('Binondo food crawl','food',700,3,'\uD83E\uDD5F'),a('Manila Bay sunset','relaxation',0,1,'\uD83C\uDF07')],
+    wx:{c:32,rain:48,hum:'High',icon:'\uD83C\uDF26\uFE0F'} },
+
+  { id:'baguio', name:'Baguio', region:'Luzon', lat:16.41, lng:120.60, air:0, port:0, terrain:'pine',
+    pal:['#173B44','#2A7A80','#2F7A4E','#E6B37A'], nights:2, daily:1700,
+    blurb:'Pine air at 1,500 m \u2014 the country\u2019s standing appointment with cold weather.',
+    tags:['nature','food','culture','relaxation'],
+    acts:[a('Burnham Park boats','relaxation',100,2,'\uD83D\uDEA3'),a('BenCab Museum','culture',150,2,'\uD83D\uDDBC\uFE0F'),
+          a('Session Road cafes','food',300,2,'\u2615'),a('Strawberry farm, La Trinidad','food',200,2,'\uD83C\uDF53')],
+    wx:{c:19,rain:55,hum:'Cool',icon:'\uD83C\uDF27\uFE0F'} },
+
+  { id:'sagada', name:'Sagada', region:'Luzon', lat:17.08, lng:120.90, air:0, port:0, terrain:'pine',
+    pal:['#16383F','#2B7178','#347F52','#E3B182'], nights:2, daily:1500,
+    blurb:'Hanging coffins, cave connections and a sunrise above the clouds.',
+    tags:['culture','adventure','nature','photography'],
+    acts:[a('Hanging Coffins walk','culture',100,2,'\u26B0\uFE0F'),a('Sumaguing Cave','adventure',800,4,'\uD83D\uDD6F\uFE0F'),
+          a('Kiltepan sunrise','photography',400,2,'\uD83C\uDF04'),a('Bomod-ok Falls trek','nature',600,5,'\uD83D\uDCA6')],
+    wx:{c:18,rain:52,hum:'Cool',icon:'\uD83C\uDF2B\uFE0F'} },
+
+  { id:'vigan', name:'Vigan', region:'Luzon', lat:17.57, lng:120.39, air:0, port:0, terrain:'heritage',
+    pal:['#1A3A42','#2C7784','#357C52','#EBAF74'], nights:1, daily:1400,
+    blurb:'Cobblestones, kalesa hooves and empanada straight off the griddle.',
+    tags:['history','culture','food','photography'],
+    acts:[a('Calle Crisologo at dusk','history',0,2,'\uD83C\uDFD8\uFE0F'),a('Bantay Bell Tower','history',20,1,'\uD83D\uDD14'),
+          a('Vigan empanada at the plaza','food',120,1,'\uD83E\uDD5F'),a('Pagburnayan jar-making','culture',50,1,'\uD83C\uDFFA')],
+    wx:{c:31,rain:40,hum:'Moderate',icon:'\u26C5'} }
+];
+const BY_ID = {};
+DESTS.forEach(d => { BY_ID[d.id] = d; d.short = d.short || d.name; });
+const dest = id => BY_ID[id] || DESTS[0];
+
+/* island membership decides whether a land route is even possible */
+const ISLAND = {
+  davao:'mindanao', cdo:'mindanao', iligan:'mindanao', dipolog:'mindanao',
+  camiguin:'camiguin', siargao:'siargao', dumaguete:'negros', bacolod:'negros',
+  siquijor:'siquijor', cebu:'cebu', bohol:'bohol', iloilo:'panay', boracay:'boracay',
+  coron:'busuanga', elnido:'palawan', manila:'luzon', baguio:'luzon', sagada:'luzon', vigan:'luzon'
+};
+
+/* ==========================================================================
+   3. GEO — great-circle distance + equirectangular projection for the map
+   ========================================================================== */
+const Geo = {
+  km(a, b) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return Math.round(2 * R * Math.asin(Math.sqrt(s)));
+  },
+  /* PH bounding box -> a 640 x 1000 canvas */
+  W: 640, H: 1000, L: 116.6, R: 127.4, T: 21.4, B: 4.2,
+  x(lng) { return (lng - this.L) / (this.R - this.L) * this.W; },
+  y(lat) { return (this.T - lat) / (this.T - this.B) * this.H; },
+  pt(d) { return [this.x(d.lng), this.y(d.lat)]; }
+};
+
+/* ==========================================================================
+   4. LINKS — curated, realistic connections. Anything not listed here is
+   synthesised from distance so any route the user builds still costs out.
+   Each option: mode, h (hours door-to-door), php (per person), dep (24h dec),
+   note (operator / transfer detail).
+   ========================================================================== */
+const LINKS = {};
+function L(from, to, opts) { LINKS[[from, to].sort().join('|')] = opts.map(o => Object.assign({ from: from, to: to }, o)); }
+
+L('davao','cdo',[
+  { mode:'bus', h:6, php:950, dep:6, note:'Rural Transit deluxe via Buda \u2014 hourly departures' },
+  { mode:'van', h:5.5, php:1100, dep:5.5, note:'Point-to-point van, Ecoland terminal' },
+  { mode:'flight', h:0.9, php:2650, dep:8, note:'Direct, 45 min in the air' }
+]);
+L('cdo','camiguin',[
+  { mode:'ferry', h:3.5, php:520, dep:7, note:'Bus to Balingoan (2h) + RORO to Benoni (1h)' },
+  { mode:'ferry', h:2.2, php:900, dep:8.5, note:'Super Shuttle fastcraft, CDO port direct' }
+]);
+L('camiguin','dumaguete',[
+  { mode:'ferry', h:12, php:1650, dep:9, note:'Benoni\u2013Balingoan, bus to CDO, overnight Cokaliong to Dumaguete' },
+  { mode:'ferry', h:9, php:1900, dep:13, note:'Via Cebu fastcraft connection \u2014 tight transfer' }
+]);
+L('dumaguete','siquijor',[
+  { mode:'ferry', h:1, php:250, dep:9.5, note:'Ocean Jet fastcraft, 4 daily' },
+  { mode:'ferry', h:1.6, php:180, dep:12, note:'Montenegro RORO, cheapest crossing' }
+]);
+L('siquijor','cebu',[
+  { mode:'ferry', h:5, php:900, dep:9, note:'Via Tagbilaran connection, Ocean Jet' },
+  { mode:'ferry', h:4.2, php:1150, dep:13.5, note:'Direct fastcraft, seasonal schedule' }
+]);
+L('siquijor','bohol',[{ mode:'ferry', h:2.2, php:700, dep:10, note:'Larena\u2013Tagbilaran fastcraft' }]);
+L('cebu','bohol',[
+  { mode:'ferry', h:2, php:800, dep:8, note:'Ocean Jet Cebu\u2013Tagbilaran, hourly' },
+  { mode:'ferry', h:2.4, php:600, dep:11, note:'Lite Ferries, slower and cheaper' }
+]);
+L('cebu','davao',[
+  { mode:'flight', h:1.2, php:2900, dep:11, note:'Cebu Pacific direct, 1h flight' },
+  { mode:'ferry', h:28, php:1750, dep:19, note:'2GO overnight sailing \u2014 long but sleeps you' }
+]);
+L('cebu','dumaguete',[
+  { mode:'ferry', h:4.5, php:1100, dep:6, note:'Ocean Jet via Tagbilaran' },
+  { mode:'bus', h:6.5, php:600, dep:5, note:'Ceres bus + Liloan\u2013Sibulan barge' }
+]);
+L('cdo','iligan',[{ mode:'bus', h:1.6, php:220, dep:7, note:'Rural Transit, every 30 min' }]);
+L('iligan','dipolog',[{ mode:'bus', h:6, php:720, dep:6, note:'Ceres via Ozamiz' }]);
+L('dipolog','dumaguete',[{ mode:'ferry', h:3.2, php:620, dep:12, note:'George & Peter Lines, Dapitan\u2013Dumaguete' }]);
+L('cdo','dipolog',[{ mode:'bus', h:7.5, php:900, dep:6, note:'Ceres via Iligan and Ozamiz' }]);
+L('dumaguete','bacolod',[{ mode:'bus', h:6, php:560, dep:6, note:'Ceres Liner up the Negros coast' }]);
+L('bacolod','iloilo',[{ mode:'ferry', h:1.3, php:450, dep:8, note:'Weesam fastcraft across the strait' }]);
+L('cebu','siargao',[{ mode:'flight', h:1, php:3200, dep:9, note:'Cebu Pacific / Sunlight to Sayak' }]);
+L('davao','siargao',[{ mode:'van', h:8.5, php:1300, dep:5, note:'Van to Surigao + Dapa ferry' }]);
+L('manila','baguio',[
+  { mode:'bus', h:5, php:780, dep:6, note:'Victory Liner first class, hourly' },
+  { mode:'van', h:4.5, php:900, dep:7, note:'P2P van, Cubao' }
+]);
+L('baguio','sagada',[{ mode:'van', h:5, php:500, dep:7, note:'GL Trans via Halsema Highway' }]);
+L('baguio','vigan',[{ mode:'bus', h:5, php:450, dep:8, note:'Partas via Tagudin' }]);
+L('manila','vigan',[{ mode:'bus', h:9, php:900, dep:22, note:'Overnight Partas deluxe' }]);
+L('manila','coron',[
+  { mode:'flight', h:1.2, php:3100, dep:9, note:'Busuanga airport, 55 min' },
+  { mode:'ferry', h:14, php:1900, dep:19, note:'2GO overnight to Coron town' }
+]);
+L('coron','elnido',[{ mode:'ferry', h:4, php:1900, dep:8, note:'Montenegro fastcraft, weather dependent' }]);
+L('iloilo','boracay',[{ mode:'bus', h:5.5, php:700, dep:6, note:'Ceres to Caticlan + Cagban ferry' }]);
+L('manila','boracay',[{ mode:'flight', h:1.4, php:3400, dep:7, note:'Caticlan airport + jetty transfer' }]);
+L('cebu','boracay',[{ mode:'flight', h:1.3, php:3300, dep:10, note:'Direct to Caticlan' }]);
+L('manila','cebu',[{ mode:'flight', h:1.4, php:2800, dep:8, note:'Trunk route, dozens daily' }]);
+L('manila','davao',[{ mode:'flight', h:2, php:3600, dep:8, note:'Direct, about 1h50 in the air' }]);
+
+/* ---- option synthesis + selection ---------------------------------------- */
+function synth(A, B, mode) {
+  const km = Geo.km(A, B), M = MODES[mode];
+  const detour = mode === 'ferry' ? 1.15 : mode === 'flight' ? 1.02 : 1.28;
+  const h = Math.max(0.4, (km * detour) / M.speed + M.wait);
+  const php = Math.round((M.base + km * detour * M.perKm) / 10) * 10;
+  const dep = mode === 'flight' ? 9 : mode === 'ferry' ? 8 : 6.5;
+  return { from: A.id, to: B.id, mode: mode, h: Math.round(h * 10) / 10, php: php, dep: dep,
+           note: 'Estimated ' + MODES[mode].label.toLowerCase() + ' connection \u2014 ' + km + ' km' };
+}
+function optionsFor(fromId, toId) {
+  const A = dest(fromId), B = dest(toId);
+  if (A.id === B.id) return [];
+  const curated = (LINKS[[A.id, B.id].sort().join('|')] || []).map(o => Object.assign({}, o, { curated: true }));
+  const km = Geo.km(A, B), sameIsland = ISLAND[A.id] === ISLAND[B.id];
+  const have = {}; curated.forEach(o => have[o.mode] = true);
+  const add = [];
+  if (sameIsland) {
+    if (!have.bus && km > 25) add.push(synth(A, B, 'bus'));
+    if (!have.van) add.push(synth(A, B, 'van'));
+    if (!have.car) add.push(synth(A, B, 'car'));
+    if (!have.scooter && km < 90) add.push(synth(A, B, 'scooter'));
+    if (!have.taxi && km < 45) add.push(synth(A, B, 'taxi'));
+    if (!have.train && ISLAND[A.id] === 'luzon' && km < 200) add.push(synth(A, B, 'train'));
+  } else {
+    /* between islands only the sea and the air are options; the real
+       bus-plus-barge corridors are curated in LINKS above */
+    if (!have.ferry && A.port && B.port && km < 520) add.push(synth(A, B, 'ferry'));
+  }
+  if (!have.flight && A.air && B.air && km > 130) add.push(synth(A, B, 'flight'));
+  let all = curated.concat(add);
+  if (!all.length) all = [synth(A, B, A.air && B.air ? 'flight' : 'ferry')];
+  return all;
+}
+/* preference ranking — the same scoring powers "Optimize my route" */
+function rank(opts, pref) {
+  const score = o => {
+    const cost = o.php, time = o.h;
+    if (pref === 'cheapest')  return cost + time * 25;
+    if (pref === 'fastest')   return time * 900 + cost * 0.25;
+    if (pref === 'noflights') return (o.mode === 'flight' ? 1e6 : 0) + cost + time * 220;
+    return cost + time * 260; /* balanced */
+  };
+  return opts.slice().sort((x, y) => score(x) - score(y));
+}
+function pickOption(fromId, toId, stop, pref) {
+  const opts = optionsFor(fromId, toId);
+  if (!opts.length) return null;
+  if (stop && stop.lockMode) {
+    const locked = opts.filter(o => o.mode === stop.lockMode);
+    if (locked.length) return Object.assign({}, rank(locked, pref)[0], { locked: true, alts: opts });
+  }
+  if (stop && stop.optKey) {
+    const exact = opts.find(o => (o.mode + '|' + o.h + '|' + o.php) === stop.optKey);
+    if (exact) return Object.assign({}, exact, { chosen: true, alts: opts });
+  }
+  return Object.assign({}, rank(opts, pref)[0], { alts: opts });
+}
+const optKey = o => o.mode + '|' + o.h + '|' + o.php;
+
+/* ==========================================================================
+   5. ART — procedural SVG scenery. Stands in for destination photography so
+   the app works completely offline; swap Art.scene() for <img> when you have
+   real images. Every destination gets a deterministic, unique horizon.
+   ========================================================================== */
+const Art = {
+  ridge(rnd, y, amp, steps, w) {
+    let p = 'M0,' + (y + amp * 0.6);
+    for (let i = 1; i <= steps; i++) {
+      const x = (w / steps) * i;
+      const yy = y + (rnd() - .5) * amp * 2;
+      p += ' Q' + (x - w / steps / 2) + ',' + (yy - amp * (0.5 + rnd())) + ' ' + x + ',' + yy;
+    }
+    return p + ' L' + w + ',420 L0,420 Z';
+  },
+  palm(x, y, s, fill) {
+    let g = '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')" fill="' + fill + '">';
+    g += '<path d="M0,0 C-3,-28 -5,-52 -2,-74 L4,-74 C5,-50 4,-26 6,0 Z"/>';
+    for (let i = 0; i < 6; i++) {
+      const a = -180 + i * 36 + (i % 2 ? 6 : -6);
+      g += '<path d="M2,-74 C' + (22 * Math.cos(a * Math.PI / 180)) + ',' + (-86 + 10 * Math.sin(a * Math.PI / 180)) +
+           ' ' + (44 * Math.cos(a * Math.PI / 180)) + ',' + (-80 + 26 * Math.sin(a * Math.PI / 180)) +
+           ' ' + (52 * Math.cos(a * Math.PI / 180)) + ',' + (-62 + 30 * Math.sin(a * Math.PI / 180)) +
+           ' C' + (36 * Math.cos(a * Math.PI / 180)) + ',' + (-78 + 16 * Math.sin(a * Math.PI / 180)) +
+           ' ' + (16 * Math.cos(a * Math.PI / 180)) + ',' + (-80 + 6 * Math.sin(a * Math.PI / 180)) + ' 2,-70 Z"/>';
+    }
+    return g + '</g>';
+  },
+  scene(d, opts) {
+    opts = opts || {};
+    const w = 800, h = 500, id = 'g' + hash(d.id + (opts.k || '')).toString(36).slice(0, 6);
+    const rnd = rng(hash(d.id));
+    const p = d.pal, sky = p[0], mid = p[1], land = p[2], sun = p[3];
+    const horizon = 300, sx = 130 + rnd() * 540, sy = 120 + rnd() * 70;
+    let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(d.name) + ' illustration">';
+    s += '<defs>' +
+      '<linearGradient id="sky' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="' + sky + '"/><stop offset=".62" stop-color="' + mid + '"/>' +
+        '<stop offset="1" stop-color="' + sun + '" stop-opacity=".92"/></linearGradient>' +
+      '<linearGradient id="sea' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="' + sun + '" stop-opacity=".55"/><stop offset=".35" stop-color="' + mid + '"/>' +
+        '<stop offset="1" stop-color="' + sky + '"/></linearGradient>' +
+      '<radialGradient id="glow' + id + '"><stop offset="0" stop-color="' + sun + '" stop-opacity=".95"/>' +
+        '<stop offset="1" stop-color="' + sun + '" stop-opacity="0"/></radialGradient>' +
+    '</defs>';
+    s += '<rect width="' + w + '" height="' + h + '" fill="url(#sky' + id + ')"/>';
+    s += '<circle cx="' + sx + '" cy="' + sy + '" r="130" fill="url(#glow' + id + ')"/>';
+    s += '<circle cx="' + sx + '" cy="' + sy + '" r="30" fill="#FFF3DF" opacity=".92"/>';
+    /* clouds */
+    for (let i = 0; i < 3; i++) {
+      const cx = rnd() * w, cy = 60 + rnd() * 120, cw = 60 + rnd() * 110;
+      s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + cw + '" ry="' + (7 + rnd() * 8) + '" fill="#FFF6E8" opacity="' + (0.1 + rnd() * 0.14).toFixed(2) + '"/>';
+    }
+    /* far range */
+    s += '<path d="' + this.ridge(rnd, horizon - 46, 26, 7, w) + '" fill="' + sky + '" opacity=".45"/>';
+
+    const T = d.terrain;
+    if (T === 'volcano' || T === 'pine' || T === 'hills') {
+      const cx = 250 + rnd() * 320, hgt = T === 'hills' ? 70 : 120;
+      s += '<path d="M' + (cx - hgt * 1.5) + ',' + horizon + ' L' + cx + ',' + (horizon - hgt) + ' L' + (cx + hgt * 1.5) + ',' + horizon + ' Z" fill="' + land + '" opacity=".9"/>';
+      if (T === 'volcano') s += '<path d="M' + (cx - 16) + ',' + (horizon - hgt) + ' q16,-16 32,0 q-16,10 -32,0 Z" fill="#FFF3DF" opacity=".5"/>';
+      s += '<path d="M' + (cx - hgt * 2.6) + ',' + horizon + ' L' + (cx - hgt * 1.1) + ',' + (horizon - hgt * .6) + ' L' + (cx + hgt * .2) + ',' + horizon + ' Z" fill="' + land + '" opacity=".62"/>';
+    } else if (T === 'karst') {
+      for (let i = 0; i < 5; i++) {
+        const x = 60 + i * 160 + rnd() * 40, hh = 70 + rnd() * 90;
+        s += '<path d="M' + x + ',' + horizon + ' q' + (-6 - rnd() * 10) + ',' + (-hh * .7) + ' ' + (14 + rnd() * 10) + ',' + (-hh) +
+             ' q' + (18 + rnd() * 12) + ',' + (hh * .35) + ' ' + (26 + rnd() * 12) + ',' + hh + ' Z" fill="' + land + '" opacity="' + (0.62 + i * 0.07).toFixed(2) + '"/>';
+      }
+    } else if (T === 'city' || T === 'heritage') {
+      for (let i = 0; i < 16; i++) {
+        const bw = 22 + rnd() * 40, bh = (T === 'city' ? 34 : 18) + rnd() * (T === 'city' ? 96 : 42), x = i * 52 + rnd() * 12;
+        s += '<rect x="' + x + '" y="' + (horizon - bh) + '" width="' + bw + '" height="' + bh + '" fill="' + land + '" opacity=".82"/>';
+        if (T === 'heritage') s += '<path d="M' + x + ',' + (horizon - bh) + ' L' + (x + bw / 2) + ',' + (horizon - bh - 14) + ' L' + (x + bw) + ',' + (horizon - bh) + ' Z" fill="' + land + '" opacity=".82"/>';
+      }
+    } else if (T === 'falls' || T === 'river') {
+      s += '<path d="' + this.ridge(rnd, horizon - 8, 34, 5, w) + '" fill="' + land + '" opacity=".88"/>';
+      const fx = 300 + rnd() * 220;
+      s += '<path d="M' + fx + ',' + (horizon - 60) + ' h34 l6,66 h-46 Z" fill="#EAF6F4" opacity=".72"/>';
+    } else {
+      s += '<path d="' + this.ridge(rnd, horizon - 14, 22, 6, w) + '" fill="' + land + '" opacity=".85"/>';
+    }
+    /* sea */
+    s += '<rect y="' + horizon + '" width="' + w + '" height="' + (h - horizon) + '" fill="url(#sea' + id + ')"/>';
+    s += '<path d="M' + (sx - 26) + ',' + horizon + ' L' + (sx + 26) + ',' + horizon + ' L' + (sx + 90) + ',' + h + ' L' + (sx - 90) + ',' + h + ' Z" fill="#FFF3DF" opacity=".12"/>';
+    for (let i = 0; i < 9; i++) {
+      const y = horizon + 14 + i * 22, x = rnd() * w, len = 40 + rnd() * 120;
+      s += '<path d="M' + x + ',' + y + ' q' + (len / 2) + ',-5 ' + len + ',0" stroke="#FFF6E8" stroke-opacity="' + (0.1 + rnd() * 0.14).toFixed(2) + '" stroke-width="2" fill="none" stroke-linecap="round"/>';
+    }
+    /* foreground signature */
+    if (T === 'beach' || T === 'island' || T === 'surf' || T === 'coast' || T === 'volcano') {
+      s += '<path d="M0,' + (h - 40) + ' q200,-26 420,-6 T800,' + (h - 34) + ' L800,' + h + ' L0,' + h + ' Z" fill="' + sun + '" opacity=".85"/>';
+      s += this.palm(88, h - 26, 0.9, 'rgba(8,34,43,.82)');
+      s += this.palm(736, h - 18, 1.15, 'rgba(8,34,43,.72)');
+    } else if (T === 'pine') {
+      for (let i = 0; i < 9; i++) {
+        const x = 20 + i * 96 + rnd() * 30, ph = 60 + rnd() * 50;
+        s += '<path d="M' + x + ',' + h + ' L' + (x + 16) + ',' + (h - ph) + ' L' + (x + 32) + ',' + h + ' Z" fill="rgba(8,34,43,.78)"/>';
+      }
+    } else {
+      s += '<path d="M0,' + (h - 22) + ' q220,-30 460,-8 T800,' + (h - 26) + ' L800,' + h + ' L0,' + h + ' Z" fill="rgba(8,34,43,.55)"/>';
+      s += '<path d="M300,' + (h - 52) + ' l52,0 l-8,16 l-40,0 Z M322,' + (h - 52) + ' l0,-20" stroke="rgba(8,34,43,.7)" stroke-width="2" fill="rgba(8,34,43,.7)"/>';
+    }
+    return s + '</svg>';
+  }
+};
+
+/* ==========================================================================
+   6. WEATHER — mock provider. Everything downstream reads Weather.get(), so a
+   real service only needs to replace the body of Weather.provider().
+   e.g.  Weather.provider = async (d, date) =>
+           (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${d.lat}&longitude=${d.lng}&daily=temperature_2m_max,precipitation_probability_max&start_date=${date}&end_date=${date}`)).json()
+   ========================================================================== */
+const Weather = {
+  live: false,
+  provider(d, date) {          /* returns the shape the UI expects */
+    const r = rng(hash(d.id + date));
+    const c = Math.round(d.wx.c + (r() * 3 - 1.5));
+    const rain = clamp(Math.round(d.wx.rain + (r() * 24 - 12)), 5, 92);
+    const icon = rain > 65 ? '\uD83C\uDF27\uFE0F' : rain > 42 ? '\uD83C\uDF26\uFE0F' : rain > 26 ? '\u26C5' : '\u2600\uFE0F';
+    return { c: c, rain: rain, hum: d.wx.hum, icon: icon,
+             label: rain > 65 ? 'Showers likely' : rain > 42 ? 'Passing rain' : rain > 26 ? 'Partly cloudy' : 'Mostly sunny' };
+  },
+  get(destId, date) { return this.provider(dest(destId), date || '2026-09-12'); }
+};
+
+/* ==========================================================================
+   7. ENGINE — turns a trip object into a full plan (days, money, warnings)
+   ========================================================================== */
+const MEALS = { b: ['Breakfast', '\u2615', .22], l: ['Lunch', '\uD83C\uDF7D\uFE0F', .34], d: ['Dinner', '\uD83C\uDF7B', .44] };
+
+const Engine = {
+  nightsTotal(trip) { return sum(trip.stops, s => s.nights); },
+  endDate(trip) { return addDays(trip.startDate, this.nightsTotal(trip)); },
+
+  /* ordered stops, each with the leg that gets you there */
+  legs(trip) {
+    const out = [];
+    let from = trip.start;
+    trip.stops.forEach((s, i) => {
+      const o = pickOption(from, s.id, s, trip.pref);
+      if (o) out.push({ from: from, to: s.id, opt: o, stopIdx: i });
+      from = s.id;
+    });
+    if (trip.roundTrip && trip.stops.length) {
+      const back = trip.stops[trip.stops.length - 1];
+      const o = pickOption(from, trip.start, { lockMode: back.returnLock || null, optKey: back.returnKey || null }, trip.pref);
+      if (o) out.push({ from: from, to: trip.start, opt: o, stopIdx: -1, isReturn: true });
+    }
+    return out;
+  },
+
+  /* pick activities for a destination, best-matching the traveller's interests */
+  pool(d, interests, used) {
+    const list = d.acts.map((x, i) => Object.assign({ i: i }, x));
+    return list
+      .filter(x => !used.has(d.id + '#' + x.i))
+      .sort((x, y) => (interests.indexOf(y.tag) > -1) - (interests.indexOf(x.tag) > -1) || y.dur - x.dur);
+  },
+
+  build(trip) {
+    const style = STYLES[trip.style] || STYLES.budget;
+    const pax = Math.max(1, trip.travelers | 0);
+    const rooms = Math.ceil(pax / style.room2);
+    const legs = this.legs(trip);
+    const used = new Set();
+    const days = [];
+    const totalNights = this.nightsTotal(trip);
+    let dayNum = 0;
+
+    const newDay = (destId, date, travel) => ({
+      n: ++dayNum, date: date, destId: destId, travel: !!travel, items: [],
+      cost: { transport: 0, accom: 0, food: 0, acts: 0 }, legs: [], hasNight: false
+    });
+    const push = (day, time, title, note, type, cost, icon) =>
+      day.items.push({ id: uid(), time: time, title: title, note: note || '', type: type, cost: cost || 0, icon: icon || '' });
+
+    trip.stops.forEach((stop, si) => {
+      const d = dest(stop.id);
+      const leg = legs.find(l => l.stopIdx === si);
+      const date = addDays(trip.startDate, sum(trip.stops.slice(0, si), s => s.nights));
+      const day = newDay(stop.id, date, true);
+      let t = 8;
+
+      if (leg) {
+        const o = leg.opt, from = dest(leg.from);
+        day.legs.push(leg);
+        t = o.dep;
+        push(day, hm(t), 'Depart ' + from.name, MODES[o.mode].label + ' \u2014 ' + o.note, 'travel', o.php * pax, MODES[o.mode].icon);
+        t += o.h;
+        push(day, hm(t), 'Arrive ' + d.name, o.h >= 8 ? 'Long haul: ' + hrs(o.h) + ' door to door' : hrs(o.h) + ' door to door', 'travel', 0, '\uD83D\uDCCD');
+        day.cost.transport += o.php * pax;
+        day.overnightLeg = o.h >= 10;
+      } else {
+        push(day, hm(t), 'Start in ' + dest(trip.start).name, 'Trip begins', 'travel', 0, '\uD83C\uDFC1');
+      }
+
+      if (stop.nights > 0) {
+        t += .6;
+        if (day.overnightLeg) push(day, hm(t), 'Overnight sailing \u2014 bunk on board', 'No room to pay for tonight', 'stay', 0, '\uD83D\uDECF\uFE0F');
+        else push(day, hm(t), 'Check in \u2014 ' + style.label.toLowerCase() + ' stay', d.name, 'stay', 0, '\uD83D\uDD11');
+      }
+      const pool = this.pool(d, trip.interests, used);
+      /* fill the rest of the arrival day */
+      let mealsDone = t > 14 ? ['b', 'l'] : ['b'];
+      t += .4;
+      while (t < 20.5) {
+        const nextMeal = !mealsDone.includes('l') && t >= 11.5 ? 'l' : (!mealsDone.includes('d') && t >= 18 ? 'd' : null);
+        if (nextMeal) {
+          const M = MEALS[nextMeal];
+          push(day, hm(t), M[0] + ' in ' + d.name, 'Local favourites', 'meal', Math.round(style.food * M[2]) * pax, M[1]);
+          mealsDone.push(nextMeal); t += 1.1; continue;
+        }
+        const act = pool.find(x => !used.has(d.id + '#' + x.i) && t + x.dur <= 19.5);
+        if (!act) break;
+        used.add(d.id + '#' + act.i);
+        push(day, hm(t), act.t, act.tag.charAt(0).toUpperCase() + act.tag.slice(1) + ' \u00B7 ' + hrs(act.dur), 'act', Math.round(act.cost * style.act) * pax, act.icon);
+        day.cost.acts += Math.round(act.cost * style.act) * pax;
+        t += act.dur + .4;
+      }
+      if (!mealsDone.includes('d')) push(day, hm(Math.max(t, 19)), 'Dinner in ' + d.name, 'Local favourites', 'meal', Math.round(style.food * MEALS.d[2]) * pax, MEALS.d[1]);
+      day.cost.food = Math.round(style.food * pax * (day.overnightLeg ? .7 : 1));
+      if (stop.nights > 0 && !day.overnightLeg) { day.cost.accom = style.room * rooms; day.hasNight = true; }
+      days.push(day);
+
+      /* full days at this stop */
+      for (let k = 1; k < stop.nights; k++) {
+        const fd = newDay(stop.id, addDays(date, k), false);
+        let ft = 7.5;
+        push(fd, hm(ft), 'Breakfast', d.name, 'meal', Math.round(style.food * MEALS.b[2]) * pax, MEALS.b[1]);
+        ft = 9;
+        const p2 = this.pool(d, trip.interests, used);
+        let lunched = false;
+        while (ft < 20) {
+          if (!lunched && ft >= 12) {
+            push(fd, hm(ft), 'Lunch', 'Somewhere local', 'meal', Math.round(style.food * MEALS.l[2]) * pax, MEALS.l[1]);
+            lunched = true; ft += 1.1; continue;
+          }
+          const act = p2.find(x => !used.has(d.id + '#' + x.i) && ft + x.dur <= 19.5);
+          if (!act) break;
+          used.add(d.id + '#' + act.i);
+          push(fd, hm(ft), act.t, act.tag.charAt(0).toUpperCase() + act.tag.slice(1) + ' \u00B7 ' + hrs(act.dur), 'act', Math.round(act.cost * style.act) * pax, act.icon);
+          fd.cost.acts += Math.round(act.cost * style.act) * pax;
+          ft += act.dur + .5;
+        }
+        push(fd, hm(Math.max(ft, 19)), 'Dinner', d.name, 'meal', Math.round(style.food * MEALS.d[2]) * pax, MEALS.d[1]);
+        if (trip.interests.includes('nightlife')) push(fd, hm(20.75), 'Evening out', 'Bars and night market', 'act', Math.round(350 * style.act) * pax, '\uD83C\uDF78');
+        fd.cost.food = Math.round(style.food * pax);
+        fd.cost.accom = style.room * rooms; fd.hasNight = true;
+        days.push(fd);
+      }
+    });
+
+    /* final day — the ride home, or a slow departure morning */
+    const lastDate = addDays(trip.startDate, totalNights);
+    const ret = legs.find(l => l.isReturn);
+    const lastStop = trip.stops.length ? trip.stops[trip.stops.length - 1].id : trip.start;
+    const fin = newDay(ret ? trip.start : lastStop, lastDate, !!ret);
+    if (ret) {
+      const o = ret.opt;
+      fin.legs.push(ret);
+      push(fin, hm(Math.max(o.dep - 1.5, 6)), 'Check out & transfer', dest(ret.from).name, 'stay', 0, '\uD83E\uDDF3');
+      push(fin, hm(o.dep), 'Depart ' + dest(ret.from).name, MODES[o.mode].label + ' \u2014 ' + o.note, 'travel', o.php * pax, MODES[o.mode].icon);
+      push(fin, hm(o.dep + o.h), 'Arrive ' + dest(trip.start).name, 'Trip complete \u2014 ' + hrs(o.h) + ' door to door', 'travel', 0, '\uD83C\uDFC1');
+      fin.cost.transport = o.php * pax;
+      fin.cost.food = Math.round(style.food * pax * .6);
+    } else {
+      push(fin, hm(8), 'Slow breakfast', dest(lastStop).name, 'meal', Math.round(style.food * .3) * pax, '\u2615');
+      push(fin, hm(11), 'Check out', 'Trip ends in ' + dest(lastStop).name, 'stay', 0, '\uD83E\uDDF3');
+      fin.cost.food = Math.round(style.food * pax * .5);
+    }
+    days.push(fin);
+
+    /* budget optimiser: drop the priciest paid activities */
+    if (trip.trimActs) {
+      const paid = [];
+      days.forEach(d => d.items.forEach(i => { if (i.type === 'act' && i.cost > 0) paid.push({ d: d, i: i }); }));
+      paid.sort((x, y) => y.i.cost - x.i.cost).slice(0, trip.trimActs).forEach(x => {
+        x.d.items = x.d.items.filter(i => i !== x.i);
+        x.d.cost.acts -= x.i.cost;
+      });
+    }
+
+    /* user reordering of activities inside a day */
+    const order = trip.order || {};
+    days.forEach(d => {
+      const o = order[d.date];
+      if (!o || !o.length) return;
+      const slots = d.items.map(it => it.time);          /* the clock stays put */
+      const byTitle = {}; d.items.forEach(it => { (byTitle[it.title] = byTitle[it.title] || []).push(it); });
+      const out = [];
+      o.forEach(t2 => { if (byTitle[t2] && byTitle[t2].length) out.push(byTitle[t2].shift()); });
+      d.items.forEach(it => { if (out.indexOf(it) === -1) out.push(it); });
+      out.forEach((it, i) => { it.time = slots[i]; });   /* content moves between slots */
+      d.items = out;
+    });
+
+    /* money */
+    const t = { transport: 0, accom: 0, food: 0, acts: 0 };
+    days.forEach(d => { t.transport += d.cost.transport; t.accom += d.cost.accom; t.food += d.cost.food; t.acts += d.cost.acts; });
+    const sub = t.transport + t.accom + t.food + t.acts;
+    t.misc = Math.round(sub * 0.06 / 50) * 50;
+    t.total = sub + t.misc;
+
+    const travelHours = sum(legs, l => l.opt.h);
+    const modeCount = {};
+    legs.forEach(l => modeCount[l.opt.mode] = (modeCount[l.opt.mode] || 0) + 1);
+    const stats = {
+      days: days.length, nights: totalNights, stops: trip.stops.length,
+      travelHours: travelHours, modeCount: modeCount, legs: legs,
+      perPerson: Math.round(t.total / pax), perDay: Math.round(t.total / days.length),
+      activities: sum(days, d => d.items.filter(i => i.type === 'act').length)
+    };
+    const plan = { days: days, legs: legs, totals: t, stats: stats, style: style, pax: pax, rooms: rooms,
+                   endDate: lastDate, remaining: trip.budget - t.total };
+    plan.warnings = this.warnings(trip, plan);
+    plan.score = this.score(trip, plan);
+    plan.packing = this.packing(trip, plan);
+    return plan;
+  },
+
+  warnings(trip, plan) {
+    const w = [];
+    plan.legs.forEach(l => {
+      const from = dest(l.from).name, to = dest(l.to).name;
+      if (l.opt.h >= 8) w.push({ lv: 'warn', ico: '\u26A0\uFE0F', t: 'Long ' + hrs(l.opt.h) + ' transfer: ' + from + ' \u2192 ' + to,
+        s: 'That eats most of a day. A flight cuts it to about ' + hrs(Math.max(1, Geo.km(dest(l.from), dest(l.to)) / 550 + 2.5)) + ', or split it with a night in between.' });
+      if (/tight/i.test(l.opt.note)) w.push({ lv: 'warn', ico: '\u23F1\uFE0F', t: 'Tight connection on ' + from + ' \u2192 ' + to,
+        s: 'This routing leaves under an hour between arrival and the next departure. Miss it and there is no later sailing.' });
+      if (l.opt.mode === 'ferry' && Weather.get(l.to, plan.days[0].date).rain > 60)
+        w.push({ lv: 'info', ico: '\uD83C\uDF27\uFE0F', t: 'Rain forecast around the ' + to + ' crossing', s: 'Fastcraft sailings get cancelled in heavy swell. Keep the day after flexible.' });
+    });
+    let run = 0, worst = 0;
+    plan.days.forEach(d => { run = d.travel ? run + 1 : 0; worst = Math.max(worst, run); });
+    if (worst >= 3) w.push({ lv: 'warn', ico: '\uD83D\uDE13', t: worst + ' travel days back to back', s: 'Add a night somewhere in the middle so the trip has a floor to it.' });
+    trip.stops.forEach(s => {
+      const d = dest(s.id);
+      if (s.nights < d.nights) w.push({ lv: 'info', ico: '\uD83C\uDF19', t: 'Consider one more night in ' + d.name,
+        s: d.name + ' works best with ' + d.nights + ' night' + (d.nights > 1 ? 's' : '') + '. You have ' + s.nights + '.' });
+    });
+    const over = plan.totals.total - trip.budget;
+    if (over > 0) w.push({ lv: 'warn', ico: '\uD83D\uDCB8', t: 'Over budget by ' + money(over), s: 'Open the budget optimiser for the cheapest ways to close the gap.' });
+    else if (over < -trip.budget * 0.18) w.push({ lv: 'good', ico: '\u2728', t: money(-over) + ' of headroom', s: 'Room for an extra night, or a dive day you were talking yourself out of.' });
+    if (!trip.stops.length) w.push({ lv: 'info', ico: '\uD83E\uDDED', t: 'No stops yet', s: 'Add a destination to start costing the trip out.' });
+    return w;
+  },
+
+  score(trip, plan) {
+    const d = plan.stats, dayCount = d.days;
+    let run = 0, worst = 0;
+    plan.days.forEach(x => { run = x.travel ? run + 1 : 0; worst = Math.max(worst, run); });
+    const fatigue  = clamp(100 - (d.travelHours / dayCount) * 11 - worst * 9, 0, 100);
+    const overPct  = (plan.totals.total - trip.budget) / Math.max(1, trip.budget);
+    const budget   = clamp(overPct > 0 ? 100 - overPct * 260 : 100 - Math.max(0, -overPct - 0.15) * 130, 0, 100);
+    const risky    = plan.legs.filter(l => l.opt.h >= 8 || /tight/i.test(l.opt.note)).length;
+    const ferries  = d.modeCount.ferry || 0;
+    const reliable = clamp(100 - risky * 18 - Math.max(0, ferries - 3) * 7, 0, 100);
+    const shortfall = sum(trip.stops, s => Math.max(0, dest(s.id).nights - s.nights));
+    const balance  = clamp(100 - shortfall * 13 - Math.max(0, d.stops - 6) * 8, 0, 100);
+    const perDay   = d.activities / dayCount;
+    const density  = clamp(100 - Math.abs(perDay - 2.4) * 26, 0, 100);
+    const total = Math.round(fatigue * .26 + budget * .24 + reliable * .18 + balance * .16 + density * .16);
+    const say = total >= 85 ? 'Great balance of adventure and downtime.'
+      : total >= 72 ? 'Solid trip \u2014 a night shuffled here or there would sharpen it.'
+      : total >= 58 ? 'Workable, but the pace or the budget is fighting you.'
+      : 'This route is asking a lot. Trim a stop or add nights.';
+    return { total: total, say: say, parts: [
+      { k: 'Travel fatigue', v: Math.round(fatigue), h: hrs(d.travelHours) + ' moving' },
+      { k: 'Budget efficiency', v: Math.round(budget), h: (overPct > 0 ? 'over by ' : 'under by ') + money(Math.abs(plan.totals.total - trip.budget)) },
+      { k: 'Connection reliability', v: Math.round(reliable), h: ferries + ' ferry legs' },
+      { k: 'Destination balance', v: Math.round(balance), h: d.stops + ' stops / ' + d.nights + ' nights' },
+      { k: 'Activity density', v: Math.round(density), h: perDay.toFixed(1) + ' per day' }
+    ] };
+  },
+
+  packing(trip, plan) {
+    const items = [], seen = new Set();
+    const add = (t, cat) => { if (!seen.has(t)) { seen.add(t); items.push({ t: t, cat: cat }); } };
+    ['Passport / valid ID', 'Cash in small bills', 'Power bank', 'Universal adapter', 'Reusable water bottle', 'Basic medical kit'].forEach(x => add(x, 'Essentials'));
+    const terr = new Set(trip.stops.map(s => dest(s.id).terrain));
+    const tags = new Set(); trip.stops.forEach(s => dest(s.id).acts.forEach(a2 => tags.add(a2.tag)));
+    trip.interests.forEach(i => tags.add(i));
+    const wet = trip.stops.some(s => Weather.get(s.id, trip.startDate).rain > 40);
+    if (tags.has('beaches') || terr.has('island') || terr.has('beach') || terr.has('surf')) {
+      ['Swimwear', 'Dry bag', 'Reef-safe sunscreen', 'Quick-dry towel', 'Snorkel mask', 'Water shoes'].forEach(x => add(x, 'Water'));
+    }
+    if (tags.has('adventure') || terr.has('volcano') || terr.has('falls')) ['Trail shoes', 'Rash guard', 'Head torch', 'Electrolyte sachets'].forEach(x => add(x, 'Adventure'));
+    if (wet) ['Rain jacket', 'Waterproof phone pouch', 'Extra dry socks'].forEach(x => add(x, 'Weather'));
+    if (tags.has('culture') || tags.has('history')) ['Shoulder cover for churches', 'Small change for entrance fees'].forEach(x => add(x, 'Culture'));
+    if (tags.has('photography')) ['Camera + spare battery', 'Lens cloth', 'Memory cards'].forEach(x => add(x, 'Camera'));
+    if ((plan.stats.modeCount.ferry || 0) > 0) ['Motion sickness tablets', 'Light jacket for cold cabins', 'Printed ferry bookings'].forEach(x => add(x, 'Ferries'));
+    if (terr.has('pine')) ['Warm layer', 'Beanie'].forEach(x => add(x, 'Highlands'));
+    if (plan.stats.nights >= 7) ['Laundry sachet', 'Spare packing cube'].forEach(x => add(x, 'Long trip'));
+    add('Walking shoes', 'Essentials');
+    return items;
+  }
+};
+
+/* ==========================================================================
+   8. OPTIMISERS
+   ========================================================================== */
+const clone = o => JSON.parse(JSON.stringify(o));
+
+const Optimizer = {
+  metric(kind, aId, bId) {
+    const opts = optionsFor(aId, bId);
+    if (!opts.length) return 1e6;
+    if (kind === 'fastest') return Math.min.apply(null, opts.map(o => o.h));
+    if (kind === 'cheapest') return Math.min.apply(null, opts.map(o => o.php));
+    return Geo.km(dest(aId), dest(bId)); /* best experience follows geography */
+  },
+  order(trip, kind) {
+    const pool = trip.stops.slice();
+    const out = [];
+    let cur = trip.start;
+    while (pool.length) {
+      let bi = 0, bv = Infinity;
+      pool.forEach((s, i) => {
+        let v = this.metric(kind, cur, s.id);
+        /* must-visits pull forward — hardest in the experience-led option */
+        if (s.must) v *= (kind === 'best' ? 0.6 : 0.92);
+        if (v < bv) { bv = v; bi = i; }
+      });
+      out.push(pool.splice(bi, 1)[0]);
+      cur = out[out.length - 1].id;
+    }
+    return out;
+  },
+  /* build one candidate: an order, a preference, and (for the experience
+     option) nights re-weighted toward the places that reward them */
+  make(trip, stops, pref, reweight) {
+    const t = clone(trip);
+    t.stops = stops.map(s => Object.assign({}, s, { lockMode: null, optKey: null, returnKey: null, returnLock: null }));
+    t.pref = pref;
+    if (reweight && t.stops.length) {
+      const total = sum(t.stops, s => s.nights);
+      const want = t.stops.map(s => dest(s.id).nights), wt = sum(want) || t.stops.length;
+      let left = total;
+      t.stops.forEach((s, i) => {
+        const n = i === t.stops.length - 1 ? Math.max(1, left)
+          : clamp(Math.round(want[i] / wt * total), 1, Math.max(1, left - (t.stops.length - 1 - i)));
+        s.nights = n; left -= n;
+      });
+    }
+    return { trip: t, plan: Engine.build(t) };
+  },
+  variant(trip, kind) {
+    let c;
+    if (kind === 'best') {
+      /* try every ordering the other strategies produce, plus the one the
+         traveller already has, and keep whichever scores highest overall */
+      const cands = [this.order(trip, 'cheapest'), this.order(trip, 'fastest'), this.order(trip, 'best'), trip.stops.slice()];
+      const seen = {};
+      const built = [];
+      cands.forEach(o => {
+        const k = o.map(s => s.id).join('>');
+        if (seen[k]) return; seen[k] = 1;
+        built.push(this.make(trip, o, 'balanced', true));
+      });
+      c = built.sort((x, y) => y.plan.score.total - x.plan.score.total)[0];
+    } else {
+      c = this.make(trip, this.order(trip, kind), kind, false);
+    }
+    const plan = c.plan, t = c.trip;
+    const meta = {
+      cheapest: { label: 'Cheapest', ico: '\uD83D\uDCB0', cls: 'chip--palm' },
+      fastest:  { label: 'Fastest',  ico: '\u26A1', cls: 'chip--ocean' },
+      best:     { label: 'Best experience', ico: '\u2728', cls: 'chip--sun' }
+    }[kind];
+    const pros = [], cons = [];
+    if (kind === 'cheapest') {
+      pros.push('Lowest total spend of the three');
+      pros.push('Land and sea wherever it saves money');
+      if (plan.stats.travelHours > 24) cons.push(hrs(plan.stats.travelHours) + ' on the move \u2014 the slow option');
+      cons.push('More overnight sailings and early departures');
+    } else if (kind === 'fastest') {
+      pros.push('Least time in transit \u2014 ' + hrs(plan.stats.travelHours));
+      pros.push('More usable hours at each stop');
+      cons.push('Flights push the transport line up');
+      cons.push('Airport transfers add dead time at both ends');
+    } else {
+      pros.push('Highest trip score \u2014 ' + plan.score.total + '/100');
+      pros.push('Nights weighted toward the places that reward them');
+      cons.push('Neither the cheapest nor the fastest');
+      if (plan.stats.stops > 5) cons.push('Still a lot of stops for the length');
+    }
+    return { kind: kind, meta: meta, trip: t, plan: plan, pros: pros, cons: cons };
+  },
+  options(trip) { return ['cheapest', 'fastest', 'best'].map(k => this.variant(trip, k)); }
+};
+
+/* ---- budget optimiser ---------------------------------------------------- */
+const MUTATORS = {
+  'cheap-transport': t => { t.pref = 'cheapest'; t.stops.forEach(s => { s.optKey = null; s.lockMode = null; s.returnKey = null; s.returnLock = null; }); },
+  'no-flights':      t => { t.pref = 'noflights'; t.stops.forEach(s => { s.optKey = null; s.lockMode = null; s.returnKey = null; s.returnLock = null; }); },
+  'downgrade':       t => { const o = ['luxury', 'comfortable', 'budget', 'backpacker']; const i = o.indexOf(t.style); t.style = o[Math.min(o.length - 1, i + 1)]; },
+  'trim-activities': t => { t.trimActs = (t.trimActs || 0) + 3; },
+  'drop-stop':       t => { if (t.stops.length > 2) { let wi = 0, wv = -1; t.stops.forEach((s, i) => { if (s.must) return; const v = dest(s.id).daily * s.nights; if (v > wv) { wv = v; wi = i; } }); const gone = t.stops.splice(wi, 1)[0]; if (t.stops.length) t.stops[t.stops.length - 1].nights += gone.nights; } },
+  'shorten':         t => { let wi = -1, wn = 1; t.stops.forEach((s, i) => { if (s.nights > wn) { wn = s.nights; wi = i; } }); if (wi > -1) t.stops[wi].nights -= 1; }
+};
+const BUDGET_FIXES = [
+  { k: 'cheap-transport', t: 'Take the cheapest connection on every leg', s: 'Re-picks each hop for price instead of balance \u2014 usually slower ferries and earlier buses.' },
+  { k: 'no-flights',      t: 'Drop the flights', s: 'Sea and land only. Adds hours, removes the single biggest line item.' },
+  { k: 'downgrade',       t: 'Step the travel style down one level', s: 'Same route, simpler rooms and meals.' },
+  { k: 'trim-activities', t: 'Cut the three priciest paid activities', s: 'Keeps the free viewpoints, beaches and walks.' },
+  { k: 'drop-stop',       t: 'Remove one destination', s: 'Drops the most expensive non-essential stop and gives its nights to the last one.' },
+  { k: 'shorten',         t: 'Shorten the longest stay by a night', s: 'Ends the trip a day earlier and takes a night of room, food and activities with it.' }
+];
+function budgetFixes(trip, plan) {
+  return BUDGET_FIXES.map(f => {
+    const t = clone(trip); MUTATORS[f.k](t);
+    let p; try { p = Engine.build(t); } catch (e) { return null; }
+    return Object.assign({}, f, { save: plan.totals.total - p.totals.total, after: p.totals.total });
+  }).filter(x => x && x.save > 0).sort((a2, b2) => b2.save - a2.save);
+}
+
+/* ==========================================================================
+   9. STORE — localStorage. Keys are namespaced so nothing else collides.
+   ========================================================================== */
+const Store = {
+  K: { cur: 'roamflow:current', lib: 'roamflow:library', ui: 'roamflow:ui' },
+  get(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  saveCurrent(trip) { return this.set(this.K.cur, trip); },
+  loadCurrent() { return this.get(this.K.cur, null); },
+  library() { return this.get(this.K.lib, []); },
+  put(trip) {
+    const lib = this.library();
+    const i = lib.findIndex(t => t.id === trip.id);
+    const rec = Object.assign({}, trip, { savedAt: new Date().toISOString() });
+    if (i > -1) lib[i] = rec; else lib.push(rec);
+    return this.set(this.K.lib, lib);
+  },
+  remove(id) { return this.set(this.K.lib, this.library().filter(t => t.id !== id)); }
+};
+
+/* ---- the preloaded example trip ----------------------------------------- */
+function demoTrip() {
+  return {
+    id: uid(), name: 'Mindanao \u2192 Visayas island loop', start: 'davao', roundTrip: true,
+    stops: [
+      { id: 'cdo', nights: 1, must: false, note: '', lockMode: 'bus', optKey: null },
+      { id: 'camiguin', nights: 2, must: true, note: 'White Island at sunrise \u2014 book the boat the night before.', lockMode: null, optKey: null },
+      { id: 'dumaguete', nights: 1, must: false, note: '', lockMode: null, optKey: null },
+      { id: 'siquijor', nights: 2, must: true, note: '', lockMode: null, optKey: null },
+      { id: 'cebu', nights: 2, must: false, note: '', lockMode: null, optKey: null, returnLock: 'flight' }
+    ],
+    startDate: '2026-09-12', travelers: 1, budget: 25000, currency: 'PHP',
+    pref: 'noflights', style: 'budget',
+    interests: ['nature', 'beaches', 'adventure', 'food', 'culture'],
+    notes: { text: 'Ferry schedules shift in September \u2014 reconfirm the Siquijor\u2013Cebu sailing two days ahead.', res: [], contacts: [] },
+    packing: { off: {}, extra: [] }, order: {}, trimActs: 0, openDays: { 1: true }
+  };
+}
+
+/* ==========================================================================
+   10. APP STATE
+   ========================================================================== */
+const S = { trip: null, plan: null, view: 'home', optionCache: null };
+const rebuild = () => { S.plan = Engine.build(S.trip); Store.saveCurrent(S.trip); };
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('is-on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('is-on'), 2400);
+}
+function openSheet(title, html) {
+  $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html;
+  $('#sheet').hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeSheet() { $('#sheet').hidden = true; document.body.style.overflow = ''; }
+function showLoader(msgs) {
+  const L2 = $('#loader'); L2.hidden = false;
+  let i = 0; $('#loaderMsg').textContent = msgs[0];
+  clearInterval(showLoader._i);
+  showLoader._i = setInterval(() => { i = (i + 1) % msgs.length; $('#loaderMsg').textContent = msgs[i]; }, 780);
+}
+function hideLoader() { clearInterval(showLoader._i); $('#loader').hidden = true; }
+
+/* ==========================================================================
+   11. SHARED SNIPPETS
+   ========================================================================== */
+function routeArrow(trip) {
+  const ids = [trip.start].concat(trip.stops.map(s => s.id));
+  if (trip.roundTrip) ids.push(trip.start);
+  return ids.map(i => dest(i).short).join(' \u2192 ');
+}
+function statBlock(v, label, spark, ink) {
+  return '<div class="stat' + (ink ? ' stat--ink' : '') + '"><b>' + v + '</b><i>' + label + '</i>' +
+    (spark ? '<span class="stat__spark">' + spark + '</span>' : '') + '</div>';
+}
+function glanceHTML(plan) {
+  const m = plan.stats.modeCount, out = [];
+  out.push(statBlock(plan.stats.days, 'days', '\uD83D\uDCC5', true));
+  out.push(statBlock(plan.stats.stops, 'destinations', '\uD83D\uDCCD'));
+  out.push(statBlock(hrs(plan.stats.travelHours), 'in transit', '\u23F1\uFE0F'));
+  out.push(statBlock(money(plan.totals.total), 'estimated cost', '\uD83D\uDCB8'));
+  MODE_KEYS.forEach(k => { if (m[k]) out.push(statBlock(m[k], MODES[k].label + (m[k] > 1 ? ' legs' : ' leg'), MODES[k].icon)); });
+  out.push(statBlock(plan.stats.activities, 'activities', '\u2728'));
+  return '<div class="glance">' + out.join('') + '</div>';
+}
+function warnHTML(list, limit) {
+  const l = limit ? list.slice(0, limit) : list;
+  if (!l.length) return '<div class="warn warn--good"><span class="warn__ico">\u2705</span><div><b>Nothing to flag</b><span>Connections, pacing and budget all look reasonable.</span></div></div>';
+  return '<div class="warns">' + l.map(w =>
+    '<div class="warn' + (w.lv === 'info' ? ' warn--info' : w.lv === 'good' ? ' warn--good' : '') + '">' +
+    '<span class="warn__ico">' + w.ico + '</span><div><b>' + esc(w.t) + '</b><span>' + esc(w.s) + '</span></div></div>').join('') + '</div>';
+}
+function scoreHTML(score) {
+  const C = 2 * Math.PI * 52, off = C * (1 - score.total / 100);
+  return '<div class="score">' +
+    '<div class="score__dial"><svg viewBox="0 0 130 130">' +
+      '<circle cx="65" cy="65" r="52" fill="none" stroke="#E7DCC8" stroke-width="11"/>' +
+      '<circle cx="65" cy="65" r="52" fill="none" stroke="url(#scoreG)" stroke-width="11" stroke-linecap="round" ' +
+        'stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/>' +
+      '<defs><linearGradient id="scoreG" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#0E6B7D"/><stop offset="1" stop-color="#1F8A6B"/></linearGradient></defs></svg>' +
+      '<div class="score__val"><b>' + score.total + '</b><i>trip score</i></div></div>' +
+    '<div><p style="font-size:15px;margin-bottom:14px">' + esc(score.say) + '</p><div class="bars">' +
+      score.parts.map(p => '<div class="bar' + (p.v < 60 ? ' bar--low' : '') + '">' +
+        '<div class="bar__top"><b style="font-weight:600">' + p.k + '</b><span>' + p.h + ' \u00B7 ' + p.v + '</span></div>' +
+        '<div class="bar__track"><i class="bar__fill" style="width:' + p.v + '%"></i></div></div>').join('') +
+    '</div></div></div>';
+}
+function tcardHTML(o, opts) {
+  opts = opts || {};
+  const M = MODES[o.mode];
+  return '<div class="tcard' + (opts.picked ? ' is-picked' : '') + '">' +
+    '<div class="tcard__top"><span class="tcard__ico">' + M.icon + '</span>' +
+      '<div><div class="tcard__title">' + M.label + (o.curated ? '' : ' \u00B7 est.') + '</div>' +
+      '<div class="tcard__route">' + dest(o.from).short + ' \u2192 ' + dest(o.to).short + '</div></div>' +
+      (opts.picked ? '<span class="chip chip--sun" style="margin-left:auto">Selected</span>' : '') + '</div>' +
+    '<div class="tcard__grid">' +
+      '<div><i>Departure</i><b>' + hm(o.dep) + '</b></div>' +
+      '<div><i>Arrival</i><b>' + hm(o.dep + o.h) + '</b></div>' +
+      '<div><i>Duration</i><b>' + hrs(o.h) + '</b></div>' +
+      '<div><i>Fare / person</i><b>' + money(o.php) + '</b></div></div>' +
+    '<p class="tcard__note">' + esc(o.note) + '</p>' +
+    (opts.actions ? '<div class="row" style="margin-top:2px">' + opts.actions + '</div>' : '') + '</div>';
+}
+
+/* ==========================================================================
+   12. VIEW — HOME
+   ========================================================================== */
+function renderHome() {
+  const t = S.trip, p = S.plan;
+  const heroDest = dest(t.stops.length ? t.stops[Math.min(1, t.stops.length - 1)].id : t.start);
+  const end = p.endDate;
+  let h = '';
+  h += '<section class="hero">' +
+    '<div class="hero__art">' + Art.scene(heroDest, { k: 'hero' }) + '</div>' +
+    '<p class="hero__eyebrow">' + routeArrow(t) + '</p>' +
+    '<h1>' + esc(t.name.split('\u2192')[0].trim()) + ' \u2014 <em>' + p.stats.days + ' days across ' + p.stats.stops + ' islands</em></h1>' +
+    '<p>Buses, ferries and one flight home. Move a stop and everything below \u2014 times, nights, fares, the budget \u2014 recalculates.</p>' +
+    '<div class="hero__cta"><button class="btn btn--sun" data-go="itinerary">Open the itinerary</button>' +
+      '<button class="btn btn--ghost" data-go="plan">Edit the route</button></div>' +
+    '<div class="hero__strip">' +
+      '<div><b>' + fmtDate(t.startDate) + '</b><span>departs</span></div>' +
+      '<div><b>' + fmtDate(end) + '</b><span>returns</span></div>' +
+      '<div><b>' + money(p.totals.total) + '</b><span>estimated</span></div>' +
+      '<div><b>' + p.score.total + '/100</b><span>trip score</span></div>' +
+    '</div></section>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Trip at a glance</p><h2>The shape of the trip</h2></div>' +
+       '<button class="btn btn--ghost btn--sm" data-act="optimize">Optimise my route</button></div>' + glanceHTML(p);
+
+  h += '<div class="sechead"><div><p class="eyebrow">Worth knowing</p><h2>Before you book anything</h2></div>' +
+       '<button class="btn btn--ghost btn--sm" data-go="itinerary">See all</button></div>' + warnHTML(p.warnings, 3);
+
+  h += '<div class="sechead"><div><p class="eyebrow">Catalogue</p><h2>Add another island</h2>' +
+       '<p>Nineteen destinations with realistic fares, sailing times and suggested stays.</p></div></div>';
+  h += '<div class="dgrid">' + DESTS.map(dcardHTML).join('') + '</div>';
+  $('#view-home').innerHTML = h;
+  animateBars($('#view-home'));
+}
+function dcardHTML(d) {
+  const w = Weather.get(d.id, S.trip.startDate);
+  const inTrip = S.trip.stops.some(s => s.id === d.id);
+  return '<article class="card dcard">' +
+    '<div class="dcard__art">' + Art.scene(d) +
+      '<span class="dcard__tag">' + esc(d.region) + '</span>' +
+      '<span class="dcard__wx">' + w.icon + ' ' + w.c + '\u00B0C</span></div>' +
+    '<div class="dcard__body"><h3>' + esc(d.name) + '</h3><p>' + esc(d.blurb) + '</p>' +
+      '<div class="dcard__todo"><b>Best things to do</b>' + d.acts.slice(0, 3).map(x => '<span>' + x.icon + ' ' + esc(x.t) + '</span>').join('') + '</div>' +
+      '<div class="dcard__stats">' +
+        '<span><i>Stay</i>' + d.nights + ' night' + (d.nights > 1 ? 's' : '') + '</span>' +
+        '<span><i>Per day</i>' + money(d.daily) + '</span>' +
+        '<span><i>Reach it by</i>' + connLabel(d) + '</span></div>' +
+      '<button class="btn ' + (inTrip ? 'btn--ghost' : 'btn--primary') + ' btn--sm" data-act="add-dest" data-id="' + d.id + '">' +
+        (inTrip ? 'Add another stop here' : 'Add to trip') + '</button>' +
+    '</div></article>';
+}
+function connLabel(d) {
+  const near = DESTS.filter(x => x.id !== d.id).map(x => ({ x: x, km: Geo.km(d, x) })).sort((p, q) => p.km - q.km).slice(0, 3);
+  const modes = new Set();
+  near.forEach(n => optionsFor(d.id, n.x.id).forEach(o => modes.add(o.mode)));
+  return Array.from(modes).slice(0, 4).map(m => MODES[m].icon).join(' ');
+}
+
+/* ==========================================================================
+   13. VIEW — PLAN (form + route builder)
+   ========================================================================== */
+function renderPlan() {
+  const t = S.trip, p = S.plan;
+  let h = '<div class="sechead"><div><p class="eyebrow">Step one</p><h2>Trip basics</h2>' +
+    '<p>Everything here feeds the estimates. Change one field and the itinerary rebuilds.</p></div></div>';
+
+  h += '<div class="card pad"><div class="form">' +
+    field('Starting point', '<select data-in="start">' + DESTS.map(d => '<option value="' + d.id + '"' + (d.id === t.start ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') + '</select>') +
+    field('Trip name', '<input data-in="name" value="' + esc(t.name) + '" />') +
+    field('Start date', '<input type="date" data-in="startDate" value="' + t.startDate + '" />') +
+    field('End date', '<input type="date" data-in="endDate" value="' + p.endDate + '" />', 'Nights are redistributed to match.') +
+    field('Travellers', '<input type="number" min="1" max="12" data-in="travelers" value="' + t.travelers + '" />') +
+    field('Total budget', '<input type="number" min="0" step="500" data-in="budget" value="' + t.budget + '" />') +
+    field('Currency', '<select data-in="currency">' + Object.keys(CURRENCIES).map(c => '<option value="' + c + '"' + (c === CUR ? ' selected' : '') + '>' + c + ' ' + CURRENCIES[c].sym + '</option>').join('') + '</select>', 'Base rates are in PHP.') +
+    fieldFull('Transport preference', '<div class="pillset">' + PREFS.map(x =>
+      '<button class="pill' + (t.pref === x[0] ? ' is-on' : '') + '" data-act="pref" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>') +
+    fieldFull('Travel style', '<div class="pillset">' + Object.keys(STYLES).map(k =>
+      '<button class="pill' + (t.style === k ? ' is-on' : '') + '" data-act="style" data-v="' + k + '">' + STYLES[k].label + '</button>').join('') + '</div>',
+      STYLES[t.style].note + ' \u00B7 ' + money(STYLES[t.style].room) + '/room/night, ' + money(STYLES[t.style].food) + '/person/day') +
+    fieldFull('Interests', '<div class="pillset">' + INTERESTS.map(x =>
+      '<button class="pill pill--sun' + (t.interests.includes(x[0]) ? ' is-on' : '') + '" data-act="interest" data-v="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>').join('') + '</div>',
+      'Activities are picked and ordered to match these.') +
+    fieldFull('', '<label class="check" style="max-width:280px"><input type="checkbox" data-in="roundTrip"' + (t.roundTrip ? ' checked' : '') + ' /> Return to ' + esc(dest(t.start).name) + ' at the end</label>') +
+  '</div><div class="row" style="margin-top:16px">' +
+    '<button class="btn btn--sun" data-act="generate">Generate my trip</button>' +
+    '<button class="btn btn--ghost" data-act="optimize">Optimise my route</button>' +
+    '<button class="btn btn--ghost" data-act="reset-demo">Reload the example trip</button>' +
+  '</div></div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Step two</p><h2>Route builder</h2>' +
+    '<p>Drag a stop to reorder it. Every change re-times the legs and re-costs the trip.</p></div>' +
+    '<span class="chip">' + p.stats.nights + ' nights \u00B7 ' + hrs(p.stats.travelHours) + ' in transit</span></div>';
+  h += '<div class="route" id="route">' + routeHTML(t, p) + '</div>';
+
+  $('#view-plan').innerHTML = h;
+  wireRouteDnD();
+}
+const field = (label, input, hint) => '<div class="field"><label>' + label + '</label>' + input + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</div>';
+const fieldFull = (label, input, hint) => '<div class="field field--full">' + (label ? '<label>' + label + '</label>' : '') + input + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</div>';
+
+function routeHTML(t, p) {
+  let h = anchorNode(t.start, 'Start', 'A');
+  t.stops.forEach((s, i) => {
+    const leg = p.legs.find(l => l.stopIdx === i);
+    h += legHTML(leg, i);
+    h += stopNode(s, i);
+  });
+  h += '<div class="addstop"><div></div><button data-act="pick-dest">+ Add destination</button></div>';
+  if (t.roundTrip && t.stops.length) {
+    const ret = p.legs.find(l => l.isReturn);
+    h += legHTML(ret, -1);
+    h += anchorNode(t.start, 'Return', 'Z');
+  }
+  return h;
+}
+function anchorNode(id, label, mark) {
+  const d = dest(id);
+  return '<div class="node node--anchor"><div class="node__thumb">' + Art.scene(d, { k: 'thumb' }) +
+    '<span class="node__idx">' + mark + '</span></div>' +
+    '<div class="node__main"><div class="node__title"><h3>' + esc(d.name) + '</h3>' +
+    '<span class="chip chip--sun">' + label + '</span></div>' +
+    '<span class="node__sub">' + esc(d.region) + ' \u00B7 home base</span></div></div>';
+}
+function stopNode(s, i) {
+  const d = dest(s.id), w = Weather.get(s.id, S.trip.startDate);
+  return '<div class="node' + (s.must ? ' is-must' : '') + '" draggable="true" data-node="' + i + '">' +
+    '<div class="node__thumb">' + Art.scene(d, { k: 'thumb' }) + '<span class="node__idx">' + (i + 1) + '</span></div>' +
+    '<div class="node__main">' +
+      '<div class="node__title"><h3>' + esc(d.name) + '</h3>' +
+        (s.must ? '<span class="chip chip--sun">\u2605 Must visit</span>' : '') +
+        '<span class="chip">' + w.icon + ' ' + w.c + '\u00B0C</span></div>' +
+      '<span class="node__sub">' + esc(d.region) + ' \u00B7 ' + money(d.daily) + '/day \u00B7 suggested ' + d.nights + 'n</span>' +
+      (s.note ? '<div class="node__note">' + esc(s.note) + '</div>' : '') +
+      '<div class="node__tools">' +
+        '<span class="nights"><button data-act="nights" data-i="' + i + '" data-v="-1" aria-label="One fewer night">\u2212</button>' +
+        '<span>' + s.nights + ' night' + (s.nights === 1 ? '' : 's') + '</span>' +
+        '<button data-act="nights" data-i="' + i + '" data-v="1" aria-label="One more night">+</button></span>' +
+        tool('must', i, '\u2605', 'Mark as must visit', s.must) +
+        tool('note', i, '\u270E', 'Add a note') +
+        tool('dupe', i, '\u29C9', 'Duplicate this stop') +
+        tool('up', i, '\u2191', 'Move up') + tool('down', i, '\u2193', 'Move down') +
+        tool('remove', i, '\u2715', 'Remove stop') +
+        '<span class="tool tool--drag" title="Drag to reorder" aria-hidden="true">\u2237</span>' +
+      '</div></div></div>';
+}
+const tool = (act, i, ico, title, on) =>
+  '<button class="tool' + (on ? ' is-on' : '') + '" data-act="' + act + '" data-i="' + i + '" title="' + title + '" aria-label="' + title + '">' + ico + '</button>';
+
+function legHTML(leg, i) {
+  if (!leg) return '';
+  const o = leg.opt, M = MODES[o.mode];
+  return '<div class="leg' + (o.h >= 8 ? ' is-long' : '') + (o.locked ? ' is-locked' : '') + '" data-leg="' + i + '">' +
+    '<div class="leg__spine"><span class="leg__mode">' + M.icon + '</span></div>' +
+    '<div class="leg__card">' +
+      '<div><div class="leg__mode-name">' + M.label + (o.locked ? ' \u00B7 locked' : '') + '</div>' +
+      '<div class="leg__data"><span><b>' + hrs(o.h) + '</b></span><span>' + hm(o.dep) + ' \u2192 ' + hm(o.dep + o.h) + '</span>' +
+      '<span><b>' + money(o.php) + '</b>/person</span></div></div>' +
+      '<div class="leg__act">' +
+        '<button class="tool" data-act="alts" data-i="' + i + '" title="View alternatives">\u21C4</button>' +
+        '<button class="tool' + (o.locked ? ' is-on' : '') + '" data-act="lock" data-i="' + i + '" title="Lock this mode">' + (o.locked ? '\uD83D\uDD12' : '\uD83D\uDD13') + '</button>' +
+      '</div></div></div>';
+}
+
+/* ==========================================================================
+   14. VIEW — ITINERARY
+   ========================================================================== */
+function renderItinerary() {
+  const t = S.trip, p = S.plan;
+  let h = '<div class="sechead"><div><p class="eyebrow">' + fmtDate(t.startDate, 1) + ' \u2014 ' + fmtDate(p.endDate, 1) + '</p>' +
+    '<h2>' + esc(t.name) + '</h2><p>' + routeArrow(t) + '</p></div>' +
+    '<div class="row"><button class="btn btn--ghost btn--sm" data-act="expand-all">Expand all</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="print">Print</button></div></div>';
+  h += glanceHTML(p);
+  h += '<div class="sechead"><div><p class="eyebrow">Trip health</p><h2>How the plan holds up</h2></div></div>';
+  h += '<div class="card pad">' + scoreHTML(p.score) + '</div>';
+  h += '<div class="sechead"><div><p class="eyebrow">Watch outs</p><h2>' + p.warnings.length + ' thing' + (p.warnings.length === 1 ? '' : 's') + ' to look at</h2></div></div>';
+  h += warnHTML(p.warnings);
+  h += '<div class="sechead"><div><p class="eyebrow">Day by day</p><h2>The itinerary</h2>' +
+       '<p>Drag any line to reschedule it, or use the arrows on touch.</p></div></div>';
+  h += '<div class="days" id="days">' + p.days.map(dayHTML).join('') + '</div>';
+  $('#view-itinerary').innerHTML = h;
+  animateBars($('#view-itinerary'));
+  wireItemDnD();
+}
+function dayHTML(d) {
+  const dd = dest(d.destId), w = Weather.get(d.destId, d.date);
+  const open = S.trip.openDays && S.trip.openDays[d.n];
+  const total = d.cost.transport + d.cost.accom + d.cost.food + d.cost.acts;
+  const legTxt = d.legs.length ? d.legs.map(l => MODES[l.opt.mode].icon + ' ' + hrs(l.opt.h)).join(' + ') : 'no transfers';
+  const acts = d.items.filter(i => i.type === 'act').length;
+  return '<article class="day' + (open ? ' is-open' : '') + (d.travel ? ' day--travel' : '') + '" data-day="' + d.n + '">' +
+    '<button class="day__head" data-act="toggle-day" data-n="' + d.n + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      '<span class="day__num"><b>' + d.n + '</b><span>day</span></span>' +
+      '<span class="day__info"><h3>' + (d.legs.length ? esc(dest(d.legs[0].from).short) + ' \u2192 ' : '') + esc(dd.name) +
+        (d.travel ? ' <span class="chip chip--ocean">travel day</span>' : '') + '</h3>' +
+        '<span class="day__meta"><span>' + fmtDate(d.date) + '</span><span>' + w.icon + ' ' + w.c + '\u00B0C \u00B7 ' + w.rain + '% rain</span>' +
+        '<span>' + legTxt + '</span><span>' + acts + ' activit' + (acts === 1 ? 'y' : 'ies') + '</span></span></span>' +
+      '<span class="day__right"><span class="day__cost">' + money(total) + '<i>day total</i></span><span class="day__chev">\u25BC</span></span>' +
+    '</button>' +
+    '<div class="day__body">' +
+      '<div class="daykpi">' +
+        '<div><i>Accommodation</i><b>' + (d.cost.accom ? money(d.cost.accom) : (d.overnightLeg ? 'on board' : '\u2014')) + '</b></div>' +
+        '<div><i>Food</i><b>' + money(d.cost.food) + '</b></div>' +
+        '<div><i>Transport</i><b>' + (d.cost.transport ? money(d.cost.transport) : '\u2014') + '</b></div>' +
+        '<div><i>Activities</i><b>' + (d.cost.acts ? money(d.cost.acts) : 'free') + '</b></div>' +
+        '<div><i>Weather</i><b>' + w.icon + ' ' + esc(w.label) + '</b></div>' +
+      '</div>' +
+      '<div class="tl" data-tl="' + d.n + '">' + d.items.map((it, i) => itemHTML(it, i, d.n)).join('') + '</div>' +
+    '</div></article>';
+}
+function itemHTML(it, i, n) {
+  return '<div class="item item--' + it.type + '" draggable="true" data-item="' + i + '" data-day="' + n + '">' +
+    '<span class="item__time mono">' + it.time + '</span>' +
+    '<span class="item__main"><h4>' + (it.icon ? it.icon + ' ' : '') + esc(it.title) + '</h4>' +
+      (it.note ? '<p>' + esc(it.note) + '</p>' : '') + '</span>' +
+    '<span class="item__side">' + (it.cost ? '<span class="item__cost">' + money(it.cost) + '</span>' : '') +
+      '<span class="item__mv"><button data-act="item-up" data-n="' + n + '" data-i="' + i + '" aria-label="Move earlier">\u25B2</button>' +
+      '<button data-act="item-down" data-n="' + n + '" data-i="' + i + '" aria-label="Move later">\u25BC</button></span>' +
+      '<span class="item__grab" aria-hidden="true">\u2237</span></span></div>';
+}
+
+/* ==========================================================================
+   15. VIEW — MAP (stylised SVG of the archipelago, geographically projected)
+   ========================================================================== */
+const ISLES = {
+  luzon: [[120.5,18.6],[120.6,16.6],[119.8,16.3],[119.9,15.0],[120.6,14.6],[120.0,14.4],[120.6,13.9],[121.5,13.6],[122.0,14.0],[122.9,13.9],[123.2,13.6],[124.2,13.0],[124.1,13.6],[123.4,14.0],[123.0,14.5],[122.5,14.3],[122.0,14.8],[122.3,15.5],[121.8,16.4],[122.2,17.5],[122.1,18.3],[121.6,18.6]],
+  mindanao: [[121.9,7.2],[122.3,8.0],[123.0,7.7],[123.5,8.2],[124.2,8.6],[125.0,9.1],[125.5,9.8],[126.2,9.3],[126.5,7.8],[126.2,6.9],[125.7,7.3],[125.4,6.7],[125.7,6.0],[125.4,5.6],[124.8,6.0],[124.2,6.2],[123.4,6.7],[122.6,6.9]],
+  cebu: [[123.9,11.3],[124.1,10.9],[124.0,10.3],[123.6,9.6],[123.3,9.4],[123.3,10.0],[123.6,10.6],[123.7,11.2]],
+  negros: [[123.1,10.9],[123.4,10.4],[123.3,9.9],[123.0,9.3],[122.8,9.3],[122.4,9.9],[122.4,10.4],[122.8,10.9]],
+  panay: [[122.0,11.8],[123.0,11.6],[123.1,10.9],[122.5,10.4],[121.9,10.9],[121.9,11.4]],
+  bohol: [[123.8,10.2],[124.6,10.2],[124.5,9.6],[123.9,9.6]],
+  leyte: [[124.4,11.5],[125.0,11.3],[125.3,10.9],[125.0,10.1],[124.7,10.2],[124.6,10.9],[124.3,11.2]],
+  samar: [[124.3,12.5],[125.1,12.5],[125.6,12.0],[125.4,11.2],[125.0,11.3],[124.9,11.8],[124.4,12.0]],
+  mindoro: [[120.4,13.5],[121.3,13.4],[121.5,12.9],[121.0,12.2],[120.6,12.6],[120.3,13.0]],
+  palawan: [[119.3,11.4],[119.7,11.0],[118.5,10.0],[117.3,8.6],[117.0,8.4],[117.5,9.1],[118.3,10.2],[119.0,11.3]],
+  busuanga: [[119.9,12.2],[120.4,12.1],[120.4,11.8],[119.9,11.9]],
+  masbate: [[123.0,12.4],[124.1,12.3],[123.9,11.9],[123.1,12.0]],
+  camiguin: [[124.6,9.25],[124.85,9.25],[124.85,9.08],[124.6,9.08]],
+  siquijor: [[123.42,9.28],[123.68,9.28],[123.68,9.10],[123.42,9.10]],
+  siargao: [[125.95,10.05],[126.15,10.0],[126.1,9.7],[125.92,9.8]],
+  boracay: [[121.90,11.99],[121.96,11.99],[121.96,11.92],[121.90,11.92]]
+};
+function renderMap() {
+  const t = S.trip, p = S.plan;
+  const pts = [t.start].concat(t.stops.map(s => s.id)).concat(t.roundTrip ? [t.start] : []);
+  const proj = pts.map(id => Geo.pt(dest(id)));
+  const fit = S.mapFit !== 'all';
+  let vb = '0 0 ' + Geo.W + ' ' + Geo.H;
+  if (fit && proj.length > 1) {
+    const xs = proj.map(q => q[0]), ys = proj.map(q => q[1]);
+    const pad = 76;
+    const x0 = Math.min.apply(null, xs) - pad, y0 = Math.min.apply(null, ys) - pad;
+    const w2 = Math.max.apply(null, xs) - Math.min.apply(null, xs) + pad * 2;
+    const h2 = Math.max.apply(null, ys) - Math.min.apply(null, ys) + pad * 2;
+    vb = x0.toFixed(0) + ' ' + y0.toFixed(0) + ' ' + w2.toFixed(0) + ' ' + h2.toFixed(0);
+  }
+  let s = '<svg viewBox="' + vb + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Route map">' +
+    '<defs><linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#0B3240"/><stop offset="1" stop-color="#061C24"/></linearGradient></defs>' +
+    '<rect x="-200" y="-200" width="' + (Geo.W + 400) + '" height="' + (Geo.H + 400) + '" class="map-sea"/>';
+  for (let lat = 6; lat <= 20; lat += 2) s += '<line x1="-200" x2="' + (Geo.W + 200) + '" y1="' + Geo.y(lat) + '" y2="' + Geo.y(lat) + '" class="map-graticule"/>';
+  for (let lng = 118; lng <= 126; lng += 2) s += '<line y1="-200" y2="' + (Geo.H + 200) + '" x1="' + Geo.x(lng) + '" x2="' + Geo.x(lng) + '" class="map-graticule"/>';
+  Object.keys(ISLES).forEach(k => {
+    s += '<path class="map-land" d="M' + ISLES[k].map(c => Geo.x(c[0]).toFixed(1) + ',' + Geo.y(c[1]).toFixed(1)).join(' L') + ' Z"/>';
+  });
+  /* route: soft under-stroke then the animated dashed line */
+  const legs = p.legs;
+  legs.forEach((l, i) => {
+    const A = Geo.pt(dest(l.from)), B = Geo.pt(dest(l.to));
+    const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+    const nx = -(B[1] - A[1]), ny = (B[0] - A[0]);
+    const len = Math.hypot(nx, ny) || 1;
+    const bow = 0.16 * Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const cx = mx + nx / len * bow, cy = my + ny / len * bow;
+    const d2 = 'M' + A[0].toFixed(1) + ',' + A[1].toFixed(1) + ' Q' + cx.toFixed(1) + ',' + cy.toFixed(1) + ' ' + B[0].toFixed(1) + ',' + B[1].toFixed(1);
+    s += '<path class="map-route map-route--ghost" d="' + d2 + '"/><path class="map-route" d="' + d2 + '"/>';
+    const lx = (mx + cx) / 2, ly = (my + cy) / 2;
+    s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="11" fill="#FAF6EF" opacity=".92"/>' +
+         '<text class="map-mode" x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="middle">' + MODES[l.opt.mode].icon + '</text>';
+  });
+  /* pins */
+  const seen = {};
+  pts.forEach((id, i) => {
+    if (seen[id] && i) return; seen[id] = 1;
+    const q = Geo.pt(dest(id)), isStart = id === t.start;
+    s += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="13" class="map-pin' + (isStart ? ' map-pin--start' : '') + '"/>' +
+      '<text class="map-num' + (isStart ? ' map-num--start' : '') + '" x="' + q[0].toFixed(1) + '" y="' + (q[1] + 3.4).toFixed(1) + '">' + (isStart ? '\u2302' : i) + '</text>' +
+      '<text class="map-label" x="' + (q[0] + 18).toFixed(1) + '" y="' + (q[1] + 4).toFixed(1) + '">' + esc(dest(id).short) + '</text>';
+  });
+  s += '</svg>';
+
+  const legend = MODE_KEYS.filter(k => p.stats.modeCount[k]).map(k =>
+    '<span>' + MODES[k].icon + ' ' + p.stats.modeCount[k] + ' ' + MODES[k].label.toLowerCase() + (p.stats.modeCount[k] > 1 ? ' legs' : ' leg') + '</span>').join('');
+
+  let h = '<div class="sechead"><div><p class="eyebrow">Route map</p><h2>' + routeArrow(t) + '</h2>' +
+    '<p>Positions are the real coordinates \u2014 the coastlines are stylised. Swap in a tile provider later without touching the route logic.</p></div></div>';
+  h += '<div class="mapwrap"><div class="maptools">' +
+    '<button class="btn btn--sm" data-act="map-fit">' + (fit ? 'Show whole archipelago' : 'Zoom to route') + '</button></div>' +
+    s + '<div class="maplegend"><span>\u2302 ' + esc(dest(t.start).name) + ' \u00B7 start &amp; finish</span>' + legend +
+    '<span>' + hrs(p.stats.travelHours) + ' total</span></div></div>';
+  h += '<div class="sechead"><div><p class="eyebrow">Legs</p><h2>Every connection, in order</h2></div></div>';
+  h += '<div class="dgrid">' + p.legs.map((l, i) => tcardHTML(l.opt, {
+    picked: true,
+    actions: '<button class="btn btn--ghost btn--sm" data-act="alts" data-i="' + (l.isReturn ? -1 : l.stopIdx) + '">View alternatives</button>' +
+             '<button class="btn btn--ghost btn--sm" data-act="compare" data-i="' + (l.isReturn ? -1 : l.stopIdx) + '">Compare</button>'
+  })).join('') + '</div>';
+  $('#view-map').innerHTML = h;
+}
+
+/* ==========================================================================
+   16. VIEW — BUDGET
+   ========================================================================== */
+const SPLIT = [
+  ['transport', 'Transportation', '#0E6B7D'], ['accom', 'Accommodation', '#1F8A6B'],
+  ['food', 'Food', '#E0703C'], ['acts', 'Activities', '#F2A75C'], ['misc', 'Miscellaneous', '#7A8E96']
+];
+function renderBudget() {
+  const t = S.trip, p = S.plan, T = p.totals;
+  const used = clamp(T.total / Math.max(1, t.budget), 0, 1.35);
+  const C = 2 * Math.PI * 74;
+  const over = T.total > t.budget;
+  let ring = '';
+  let acc = 0;
+  SPLIT.forEach(sp => {
+    const frac = T[sp[0]] / Math.max(1, T.total);
+    ring += '<circle class="dial__c" cx="100" cy="100" r="74" stroke="' + sp[2] + '" stroke-width="20" ' +
+      'stroke-dasharray="' + (frac * C).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc * C).toFixed(1) + '"/>';
+    acc += frac;
+  });
+  let h = '<div class="sechead"><div><p class="eyebrow">Budget</p><h2>Where the money goes</h2>' +
+    '<p>All figures are per trip for ' + p.pax + ' traveller' + (p.pax > 1 ? 's' : '') + ', ' + p.rooms + ' room' + (p.rooms > 1 ? 's' : '') + ', ' + STYLES[t.style].label.toLowerCase() + ' style.</p></div>' +
+    '<button class="btn btn--sun btn--sm" data-act="budget-optimizer">Budget optimiser</button></div>';
+
+  h += '<div class="bdash"><div class="card pad"><div class="dial">' +
+    '<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="74" fill="none" stroke="#EFE6D6" stroke-width="20"/>' + ring + '</svg>' +
+    '<div class="dial__mid"><i>total estimated</i><b>' + money(T.total) + '</b>' +
+      '<small>' + (over ? money(T.total - t.budget) + ' over budget' : money(t.budget - T.total) + ' left of ' + money(t.budget)) + '</small></div>' +
+    '</div><div class="bar' + (over ? ' bar--low' : '') + '" style="margin-top:10px">' +
+      '<div class="bar__top"><b style="font-weight:600">Budget used</b><span>' + Math.round(used * 100) + '%</span></div>' +
+      '<div class="bar__track"><i class="bar__fill" style="width:' + Math.min(100, used * 100) + '%"></i></div></div></div>';
+
+  h += '<div class="card pad"><div class="split">' + SPLIT.map(sp => {
+    const v = T[sp[0]], pct = Math.round(v / Math.max(1, T.total) * 100);
+    return '<div class="splitrow"><span class="splitrow__dot" style="background:' + sp[2] + '"></span>' +
+      '<span class="splitrow__name">' + sp[1] + ' <span class="splitrow__pct">' + pct + '%</span></span>' +
+      '<span class="splitrow__amt">' + money(v) + '</span>' +
+      '<span class="splitrow__track"><i style="width:' + pct + '%;background:' + sp[2] + '"></i></span></div>';
+  }).join('') + '</div>' +
+  '<div class="kpis" style="margin-top:18px">' +
+    statBlock(money(p.stats.perPerson), 'per traveller') +
+    statBlock(money(p.stats.perDay), 'per day') +
+    statBlock(money(Math.round(T.accom / Math.max(1, p.stats.nights))), 'per night, rooms') +
+    statBlock(over ? '\u2212' + money(T.total - t.budget) : money(t.budget - T.total), over ? 'over budget' : 'remaining', '', !over) +
+  '</div></div></div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Transport ledger</p><h2>Fares leg by leg</h2></div></div>';
+  h += '<div class="grid">' + p.legs.map(l =>
+    '<div class="listrow"><span style="font-size:19px">' + MODES[l.opt.mode].icon + '</span>' +
+    '<span class="listrow__main"><b>' + esc(dest(l.from).short) + ' \u2192 ' + esc(dest(l.to).short) + '</b>' +
+    '<span>' + MODES[l.opt.mode].label + ' \u00B7 ' + hrs(l.opt.h) + ' \u00B7 ' + esc(l.opt.note) + '</span></span>' +
+    '<span class="mono" style="font-weight:600">' + money(l.opt.php * p.pax) + '</span></div>').join('') + '</div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Assumptions</p><h2>How these numbers are built</h2></div></div>';
+  h += '<div class="card pad" style="font-size:13.5px;color:var(--muted);line-height:1.7">' +
+    'Rooms at ' + money(STYLES[t.style].room) + ' a night for ' + p.rooms + ' room' + (p.rooms > 1 ? 's' : '') + '. ' +
+    'Food at ' + money(STYLES[t.style].food) + ' per person per day, split across breakfast, lunch and dinner. ' +
+    'Activity prices are per person and scaled ' + STYLES[t.style].act + '\u00D7 for a ' + STYLES[t.style].label.toLowerCase() + ' trip. ' +
+    'Miscellaneous is 6% for tricycles, port terminal fees, SIM load and tips. ' +
+    'Fares marked <em>est.</em> are modelled from distance; the rest are typical published fares.</div>';
+  $('#view-budget').innerHTML = h;
+  animateBars($('#view-budget'));
+}
+
+/* ==========================================================================
+   17. VIEW — MORE (packing, notes, library, export, transport explorer)
+   ========================================================================== */
+function renderMore() {
+  const t = S.trip, p = S.plan;
+  const off = t.packing.off || {};
+  const items = p.packing.concat((t.packing.extra || []).map(x => ({ t: x, cat: 'Added' })));
+  const done = items.filter(x => off[x.t]).length;
+
+  let h = '<div class="sechead"><div><p class="eyebrow">Packing</p><h2>Built from your route</h2>' +
+    '<p>Suggested from the islands, the forecast, the activities and the length of the trip.</p></div>' +
+    '<span class="chip">' + done + ' of ' + items.length + ' packed</span></div>';
+  h += '<div class="checks">' + items.map(x =>
+    '<label class="check' + (off[x.t] ? ' is-done' : '') + '"><input type="checkbox" data-act="pack" data-v="' + esc(x.t) + '"' + (off[x.t] ? ' checked' : '') + ' />' +
+    '<span>' + esc(x.t) + '</span><span class="check__cat">' + esc(x.cat) + '</span></label>').join('') + '</div>';
+  h += '<div class="row" style="margin-top:12px"><input class="searchbox" style="max-width:280px;margin:0" id="packAdd" placeholder="Add your own item" />' +
+       '<button class="btn btn--ghost btn--sm" data-act="pack-add">Add item</button>' +
+       '<button class="btn btn--ghost btn--sm" data-act="pack-reset">Uncheck all</button></div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Travel notes</p><h2>Everything you will need at a counter</h2></div></div>';
+  h += '<div class="card pad"><div class="form">' +
+    fieldFull('Notes and reminders', '<textarea data-in="notesText" placeholder="Ferry schedules, who is bringing what, reminders...">' + esc(t.notes.text) + '</textarea>') +
+    field('Reservation', '<input id="resTitle" placeholder="Ocean Jet, Dumaguete\u2013Siquijor" />') +
+    field('Booking reference', '<input id="resCode" placeholder="OJ-4471B" />') +
+    fieldFull('', '<button class="btn btn--ghost btn--sm" data-act="res-add">Add reservation</button>') +
+  '</div>' +
+  (t.notes.res.length ? '<div class="grid" style="margin-top:14px">' + t.notes.res.map((r, i) =>
+    '<div class="listrow"><span style="font-size:17px">\uD83C\uDFAB</span><span class="listrow__main"><b>' + esc(r.t) + '</b><span class="mono">' + esc(r.code) + '</span></span>' +
+    '<button class="tool" data-act="res-del" data-i="' + i + '" title="Remove">\u2715</button></div>').join('') + '</div>' : '') +
+  '</div>';
+
+  h += '<div class="card pad" style="margin-top:14px"><div class="form">' +
+    field('Emergency contact', '<input id="conName" placeholder="Name and relationship" />') +
+    field('Number', '<input id="conNum" placeholder="+63 ..." />') +
+    fieldFull('', '<button class="btn btn--ghost btn--sm" data-act="con-add">Add contact</button>') +
+  '</div>' +
+  '<div class="grid" style="margin-top:14px">' +
+    '<div class="listrow"><span style="font-size:17px">\uD83D\uDEA8</span><span class="listrow__main"><b>National emergency hotline</b><span class="mono">911</span></span></div>' +
+    '<div class="listrow"><span style="font-size:17px">\uD83D\uDEE5\uFE0F</span><span class="listrow__main"><b>Philippine Coast Guard</b><span class="mono">(02) 8527 8481</span></span></div>' +
+    t.notes.contacts.map((c, i) => '<div class="listrow"><span style="font-size:17px">\uD83D\uDCDE</span><span class="listrow__main"><b>' + esc(c.n) + '</b><span class="mono">' + esc(c.p) + '</span></span>' +
+      '<button class="tool" data-act="con-del" data-i="' + i + '" title="Remove">\u2715</button></div>').join('') +
+  '</div></div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Saving &amp; sharing</p><h2>Take it with you</h2>' +
+    '<p>Everything lives in this browser. Nothing is uploaded.</p></div></div>';
+  h += '<div class="card pad"><div class="row">' +
+    '<button class="btn btn--primary btn--sm" data-act="save-trip">Save trip</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="dupe-trip">Duplicate trip</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="share-trip">Share link</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="print">Print</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="pdf">Export PDF</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="json">Export JSON</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="import">Import JSON</button>' +
+  '</div></div>';
+
+  const lib = Store.library();
+  h += '<div class="sechead"><div><p class="eyebrow">Saved trips</p><h2>' + lib.length + ' in this browser</h2></div></div>';
+  h += lib.length ? '<div class="grid">' + lib.map(x =>
+      '<div class="listrow"><span style="font-size:17px">\uD83D\uDDFA\uFE0F</span><span class="listrow__main"><b>' + esc(x.name) + '</b>' +
+      '<span>' + esc(routeArrow(x)) + ' \u00B7 saved ' + fmtDate(x.savedAt.slice(0, 10)) + '</span></span>' +
+      '<button class="btn btn--ghost btn--sm" data-act="load-trip" data-id="' + x.id + '">Open</button>' +
+      '<button class="tool" data-act="del-trip" data-id="' + x.id + '" title="Delete">\u2715</button></div>').join('') + '</div>'
+    : '<div class="warn warn--info"><span class="warn__ico">\uD83D\uDCC1</span><div><b>No saved trips yet</b><span>Save this one and it will show up here, ready to duplicate for the next group.</span></div></div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Reference</p><h2>How each mode is costed</h2></div></div>';
+  h += '<div class="dgrid">' + MODE_KEYS.map(k => {
+    const M = MODES[k], n = p.stats.modeCount[k] || 0;
+    return '<div class="tcard"><div class="tcard__top"><span class="tcard__ico">' + M.icon + '</span>' +
+      '<div><div class="tcard__title">' + M.label + '</div><div class="tcard__route">' + (n ? n + ' leg' + (n > 1 ? 's' : '') + ' in this trip' : 'not used') + '</div></div></div>' +
+      '<div class="tcard__grid"><div><i>Speed</i><b>' + M.speed + ' km/h</b></div>' +
+      '<div><i>Base fare</i><b>' + money(M.base) + '</b></div>' +
+      '<div><i>Per km</i><b>' + money(M.perKm, { dp: 1 }) + '</b></div>' +
+      '<div><i>Terminal time</i><b>' + hrs(M.wait) + '</b></div></div></div>';
+  }).join('') + '</div>';
+
+  $('#view-more').innerHTML = h;
+}
+
+function animateBars(root) {
+  $$('.bar__fill,.splitrow__track i', root).forEach(b => { const w = b.style.width; b.style.width = '0'; requestAnimationFrame(() => requestAnimationFrame(() => b.style.width = w)); });
+}
+
+/* ==========================================================================
+   18. SHEETS — destination picker, alternatives, optimisers
+   ========================================================================== */
+function sheetPickDest(insertAt) {
+  const rows = d => '<button class="pickrow" data-act="choose-dest" data-id="' + d.id + '" data-at="' + (insertAt == null ? '' : insertAt) + '">' +
+    '<span class="pickrow__art">' + Art.scene(d, { k: 'thumb' }) + '</span>' +
+    '<span><b>' + esc(d.name) + '</b><span>' + esc(d.region) + ' \u00B7 ' + esc(d.blurb) + '</span></span>' +
+    '<span class="chip">' + d.nights + 'n</span></button>';
+  openSheet('Add a destination',
+    '<input class="searchbox" id="destSearch" placeholder="Search 19 destinations \u2014 try \u201Cferry\u201D, \u201CVisayas\u201D or \u201Csurf\u201D" autocomplete="off" />' +
+    '<div class="picklist" id="destList">' + DESTS.map(rows).join('') + '</div>');
+  const inp = $('#destSearch');
+  inp.addEventListener('input', () => {
+    const q = inp.value.toLowerCase().trim();
+    const hit = DESTS.filter(d => !q || (d.name + ' ' + d.region + ' ' + d.blurb + ' ' + d.tags.join(' ') + ' ' + d.terrain).toLowerCase().includes(q));
+    $('#destList').innerHTML = hit.length ? hit.map(rows).join('')
+      : '<div class="warn warn--info"><span class="warn__ico">\uD83D\uDD0D</span><div><b>Nothing matches \u201C' + esc(inp.value) + '\u201D</b><span>Try an island group, an activity, or clear the search.</span></div></div>';
+  });
+  setTimeout(() => inp.focus(), 120);
+}
+function sheetAlts(i) {
+  const t = S.trip;
+  const isReturn = i === -1;
+  const leg = isReturn ? S.plan.legs.find(l => l.isReturn) : S.plan.legs.find(l => l.stopIdx === i);
+  if (!leg) return;
+  const alts = rank(leg.opt.alts || optionsFor(leg.from, leg.to), t.pref);
+  const cheapest = Math.min.apply(null, alts.map(o => o.php));
+  const fastest = Math.min.apply(null, alts.map(o => o.h));
+  openSheet(dest(leg.from).name + ' \u2192 ' + dest(leg.to).name,
+    '<p style="color:var(--muted);font-size:13.5px;margin-bottom:14px">' + alts.length + ' way' + (alts.length > 1 ? 's' : '') +
+    ' to make this hop. Choosing one pins it; locking the mode keeps it pinned even when you reorder the route.</p>' +
+    '<div class="grid">' + alts.map(o => tcardHTML(o, {
+      picked: optKey(o) === optKey(leg.opt),
+      actions: '<button class="btn btn--primary btn--sm" data-act="choose-opt" data-i="' + i + '" data-k="' + optKey(o) + '">Choose</button>' +
+        '<button class="btn btn--ghost btn--sm" data-act="lock-mode" data-i="' + i + '" data-m="' + o.mode + '">Lock ' + MODES[o.mode].label.toLowerCase() + '</button>' +
+        (o.php === cheapest ? '<span class="chip chip--palm">cheapest</span>' : '') +
+        (o.h === fastest ? '<span class="chip chip--ocean">fastest</span>' : '')
+    })).join('') + '</div>');
+}
+function sheetOptimize() {
+  showLoader(['Comparing ferry timetables\u2026', 'Pricing every reorder\u2026', 'Weighing time against fare\u2026']);
+  setTimeout(() => {
+    const opts = Optimizer.options(S.trip);
+    S.optionCache = opts;
+    hideLoader();
+    openSheet('Optimise my route',
+      '<p style="color:var(--muted);font-size:13.5px;margin-bottom:14px">Same stops, three different orders. Must-visit stops stay early in every option.</p>' +
+      '<div class="opts">' + opts.map((o, i) =>
+        '<div class="opt"><span class="opt__badge chip ' + o.meta.cls + '">' + o.meta.ico + ' ' + o.meta.label.toUpperCase() + '</span>' +
+        '<p class="opt__route">' + esc(routeArrow(o.trip)) + '</p>' +
+        '<p class="opt__route mono" style="font-size:12px;color:var(--muted)">' +
+          o.plan.legs.map(l => MODES[l.opt.mode].icon + ' ' + hrs(l.opt.h)).join('  \u00B7  ') + '</p>' +
+        '<div class="opt__nums"><span><i>Travel</i>' + hrs(o.plan.stats.travelHours) + '</span>' +
+        '<span><i>Cost</i>' + money(o.plan.totals.total) + '</span>' +
+        '<span><i>Stops</i>' + o.plan.stats.stops + '</span>' +
+        '<span><i>Score</i>' + o.plan.score.total + '</span></div>' +
+        '<div class="proscons">' + o.pros.map(x => '<div class="p">\u2713 ' + esc(x) + '</div>').join('') +
+          o.cons.map(x => '<div class="c">\u2013 ' + esc(x) + '</div>').join('') + '</div>' +
+        '<button class="btn btn--primary btn--sm" data-act="apply-route" data-i="' + i + '">Use this route</button></div>').join('') +
+      '</div>');
+  }, 900);
+}
+function sheetBudget() {
+  const fixes = budgetFixes(S.trip, S.plan);
+  const over = S.plan.totals.total - S.trip.budget;
+  openSheet('Budget optimiser',
+    '<div class="warn ' + (over > 0 ? '' : 'warn--good') + '" style="margin-bottom:14px"><span class="warn__ico">' + (over > 0 ? '\u26A0\uFE0F' : '\u2728') + '</span>' +
+    '<div><b>' + (over > 0 ? 'Over budget by ' + money(over) : money(-over) + ' still unspent') + '</b>' +
+    '<span>Current estimate ' + money(S.plan.totals.total) + ' against a ' + money(S.trip.budget) + ' budget.</span></div></div>' +
+    (fixes.length ? '<div class="grid">' + fixes.map(f =>
+      '<div class="listrow" style="align-items:flex-start"><span style="font-size:17px">\uD83D\uDCA1</span>' +
+      '<span class="listrow__main"><b>' + esc(f.t) + '</b><span>' + esc(f.s) + '</span>' +
+      '<span class="mono" style="display:block;margin-top:6px;color:var(--good);font-weight:600">saves ' + money(f.save) + ' \u2192 ' + money(f.after) + '</span></span>' +
+      '<button class="btn btn--ghost btn--sm" data-act="apply-fix" data-k="' + f.k + '">Apply</button></div>').join('') + '</div>'
+      : '<p style="color:var(--muted)">No further savings worth making \u2014 the plan is already lean for this route.</p>'));
+}
+
+/* ==========================================================================
+   19. RENDER DISPATCH + NAV
+   ========================================================================== */
+const RENDER = { home: renderHome, plan: renderPlan, itinerary: renderItinerary, map: renderMap, budget: renderBudget, more: renderMore };
+function render() {
+  RENDER[S.view]();
+  renderChrome();
+}
+function renderChrome() {
+  const t = S.trip, p = S.plan;
+  $('#topTripName').textContent = t.name;
+  $('#topTripMeta').textContent = p.stats.days + ' days \u00B7 ' + p.stats.stops + ' stops \u00B7 ' + money(p.totals.total);
+  $('#railTrip').innerHTML = '<h4>' + esc(t.name) + '</h4>' +
+    '<p style="font-size:12px;opacity:.7;line-height:1.5">' + esc(routeArrow(t)) + '</p>' +
+    '<dl><dt>Dates</dt><dd>' + fmtDate(t.startDate).slice(5) + ' \u2013 ' + fmtDate(p.endDate).slice(5) + '</dd>' +
+    '<dt>Travellers</dt><dd>' + t.travelers + '</dd>' +
+    '<dt>Transit</dt><dd>' + hrs(p.stats.travelHours) + '</dd>' +
+    '<dt>Estimate</dt><dd>' + money(p.totals.total) + '</dd>' +
+    '<dt>Budget</dt><dd style="color:' + (p.remaining < 0 ? '#F2A75C' : 'inherit') + '">' + (p.remaining < 0 ? '\u2212' : '') + money(Math.abs(p.remaining)) + '</dd>' +
+    '<dt>Score</dt><dd>' + p.score.total + '/100</dd></dl>';
+}
+function setView(v) {
+  if (!RENDER[v]) return;
+  S.view = v;
+  $$('.view').forEach(x => x.classList.toggle('is-active', x.id === 'view-' + v));
+  $$('[data-go]').forEach(b => b.classList.toggle('is-active', b.dataset.go === v));
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+function apply(fn, keepView) {
+  fn();
+  rebuild();
+  render();
+  if (keepView === false) setView('itinerary');
+}
+
+/* ==========================================================================
+   20. EVENTS
+   ========================================================================== */
+const A = {
+  'pick-dest': () => sheetPickDest(),
+  'add-dest': (b) => { addStop(b.dataset.id); },
+  'choose-dest': (b) => { closeSheet(); addStop(b.dataset.id, b.dataset.at === '' ? null : +b.dataset.at); },
+  'nights': (b) => apply(() => { const s = S.trip.stops[+b.dataset.i]; s.nights = clamp(s.nights + (+b.dataset.v), 0, 21); }),
+  'must': (b) => apply(() => { const s = S.trip.stops[+b.dataset.i]; s.must = !s.must; }),
+  'dupe': (b) => apply(() => { const i = +b.dataset.i; S.trip.stops.splice(i + 1, 0, Object.assign({}, clone(S.trip.stops[i]), { optKey: null })); toast('Stop duplicated'); }),
+  'remove': (b) => apply(() => { const s = S.trip.stops.splice(+b.dataset.i, 1)[0]; toast(dest(s.id).name + ' removed'); }),
+  'up': (b) => apply(() => moveStop(+b.dataset.i, -1)),
+  'down': (b) => apply(() => moveStop(+b.dataset.i, 1)),
+  'note': (b) => sheetNote(+b.dataset.i),
+  'save-note': (b) => apply(() => { S.trip.stops[+b.dataset.i].note = $('#noteText').value.trim(); closeSheet(); toast('Note saved'); }),
+  'alts': (b) => sheetAlts(+b.dataset.i),
+  'compare': (b) => sheetAlts(+b.dataset.i),
+  'choose-opt': (b) => apply(() => {
+    const i = +b.dataset.i;
+    if (i === -1) { const last = S.trip.stops[S.trip.stops.length - 1]; last.returnKey = b.dataset.k; last.returnLock = null; }
+    else { S.trip.stops[i].optKey = b.dataset.k; S.trip.stops[i].lockMode = null; }
+    closeSheet(); toast('Connection updated');
+  }),
+  'lock-mode': (b) => apply(() => {
+    const i = +b.dataset.i, m = b.dataset.m;
+    if (i === -1) { const last = S.trip.stops[S.trip.stops.length - 1]; last.returnLock = m; last.returnKey = null; }
+    else { S.trip.stops[i].lockMode = m; S.trip.stops[i].optKey = null; }
+    closeSheet(); toast(MODES[m].label + ' locked for this leg');
+  }),
+  'lock': (b) => apply(() => {
+    const i = +b.dataset.i;
+    const leg = i === -1 ? S.plan.legs.find(l => l.isReturn) : S.plan.legs.find(l => l.stopIdx === i);
+    if (!leg) return;
+    if (i === -1) { const last = S.trip.stops[S.trip.stops.length - 1]; last.returnLock = last.returnLock ? null : leg.opt.mode; }
+    else { const s = S.trip.stops[i]; s.lockMode = s.lockMode ? null : leg.opt.mode; }
+  }),
+  'pref': (b) => apply(() => { S.trip.pref = b.dataset.v; S.trip.stops.forEach(s => s.optKey = null); }),
+  'style': (b) => apply(() => { S.trip.style = b.dataset.v; }),
+  'interest': (b) => apply(() => {
+    const v = b.dataset.v, i = S.trip.interests.indexOf(v);
+    if (i > -1) S.trip.interests.splice(i, 1); else S.trip.interests.push(v);
+  }),
+  'generate': () => {
+    showLoader(['Reading ferry timetables\u2026', 'Costing every leg\u2026', 'Filling the days\u2026', 'Balancing the budget\u2026']);
+    setTimeout(() => { hideLoader(); rebuild(); setView('itinerary'); toast('Itinerary ready \u2014 ' + S.plan.stats.days + ' days, ' + money(S.plan.totals.total)); }, 1500);
+  },
+  'optimize': () => sheetOptimize(),
+  'apply-route': (b) => {
+    const o = S.optionCache[+b.dataset.i];
+    S.trip = Object.assign(S.trip, { stops: o.trip.stops, pref: o.trip.pref });
+    closeSheet(); rebuild(); render(); toast(o.meta.label + ' route applied');
+  },
+  'budget-optimizer': () => sheetBudget(),
+  'apply-fix': (b) => { MUTATORS[b.dataset.k](S.trip); closeSheet(); rebuild(); render(); toast('Applied \u2014 new estimate ' + money(S.plan.totals.total)); },
+  'toggle-day': (b) => {
+    const n = b.dataset.n;
+    S.trip.openDays = S.trip.openDays || {};
+    S.trip.openDays[n] = !S.trip.openDays[n];
+    b.closest('.day').classList.toggle('is-open');
+    b.setAttribute('aria-expanded', S.trip.openDays[n] ? 'true' : 'false');
+    Store.saveCurrent(S.trip);
+  },
+  'expand-all': (b) => {
+    const anyClosed = S.plan.days.some(d => !(S.trip.openDays || {})[d.n]);
+    S.trip.openDays = {};
+    if (anyClosed) S.plan.days.forEach(d => S.trip.openDays[d.n] = true);
+    render();
+  },
+  'item-up': (b) => moveItem(+b.dataset.n, +b.dataset.i, -1),
+  'item-down': (b) => moveItem(+b.dataset.n, +b.dataset.i, 1),
+  'pack': (b) => { S.trip.packing.off = S.trip.packing.off || {}; const k = b.dataset.v; S.trip.packing.off[k] = b.checked; if (!b.checked) delete S.trip.packing.off[k]; Store.saveCurrent(S.trip); renderMore(); },
+  'pack-add': () => { const v = $('#packAdd').value.trim(); if (!v) return toast('Type an item first'); S.trip.packing.extra.push(v); Store.saveCurrent(S.trip); renderMore(); },
+  'pack-reset': () => { S.trip.packing.off = {}; Store.saveCurrent(S.trip); renderMore(); toast('Packing list reset'); },
+  'res-add': () => {
+    const t2 = $('#resTitle').value.trim(), c = $('#resCode').value.trim();
+    if (!t2) return toast('Add a name for the booking');
+    S.trip.notes.res.push({ t: t2, code: c || '\u2014' }); Store.saveCurrent(S.trip); renderMore();
+  },
+  'res-del': (b) => { S.trip.notes.res.splice(+b.dataset.i, 1); Store.saveCurrent(S.trip); renderMore(); },
+  'con-add': () => {
+    const n = $('#conName').value.trim(), p2 = $('#conNum').value.trim();
+    if (!n) return toast('Add a name');
+    S.trip.notes.contacts.push({ n: n, p: p2 || '\u2014' }); Store.saveCurrent(S.trip); renderMore();
+  },
+  'con-del': (b) => { S.trip.notes.contacts.splice(+b.dataset.i, 1); Store.saveCurrent(S.trip); renderMore(); },
+  'save-trip': () => { Store.put(S.trip); toast(Store.saveCurrent(S.trip) ? 'Trip saved to this browser' : 'Could not save \u2014 storage is full'); if (S.view === 'more') renderMore(); },
+  'dupe-trip': () => { const c = clone(S.trip); c.id = uid(); c.name = S.trip.name + ' (copy)'; Store.put(c); S.trip = c; rebuild(); render(); toast('Duplicated \u2014 you are now editing the copy'); },
+  'load-trip': (b) => { const t2 = Store.library().find(x => x.id === b.dataset.id); if (t2) { S.trip = clone(t2); CUR = S.trip.currency || 'PHP'; rebuild(); setView('itinerary'); toast('Opened ' + t2.name); } },
+  'del-trip': (b) => { Store.remove(b.dataset.id); renderMore(); toast('Deleted'); },
+  'share-trip': () => shareTrip(),
+  'print': () => window.print(),
+  'pdf': () => { toast('Choose \u201CSave as PDF\u201D in the print dialog'); setTimeout(() => window.print(), 500); },
+  'json': () => exportJSON(),
+  'import': () => importJSON(),
+  'map-fit': () => { S.mapFit = S.mapFit === 'all' ? 'route' : 'all'; renderMap(); },
+  'reset-demo': () => { S.trip = demoTrip(); CUR = 'PHP'; rebuild(); render(); toast('Example trip reloaded'); },
+  'close-sheet': () => closeSheet()
+};
+
+function addStop(id, at) {
+  apply(() => {
+    const d = dest(id);
+    const stop = { id: id, nights: d.nights, must: false, note: '', lockMode: null, optKey: null };
+    if (at == null) S.trip.stops.push(stop); else S.trip.stops.splice(at, 0, stop);
+    toast(d.name + ' added \u2014 ' + d.nights + ' night' + (d.nights > 1 ? 's' : '') + ', trip now ends ' + fmtDate(Engine.endDate(S.trip)));
+  });
+}
+function moveStop(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= S.trip.stops.length) return;
+  const a2 = S.trip.stops;
+  const tmp = a2[i]; a2[i] = a2[j]; a2[j] = tmp;
+  a2[i].optKey = a2[j].optKey = null;
+}
+function moveItem(n, i, dir) {
+  const day = S.plan.days.find(d => d.n === n);
+  if (!day) return;
+  const j = i + dir;
+  if (j < 0 || j >= day.items.length) return;
+  const list = day.items.slice();
+  const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+  S.trip.order = S.trip.order || {};
+  S.trip.order[day.date] = list.map(x => x.title);
+  rebuild(); renderItinerary();
+}
+function sheetNote(i) {
+  const s = S.trip.stops[i];
+  openSheet('Notes \u2014 ' + dest(s.id).name,
+    '<div class="field"><label>Anything you want in front of you on the day</label>' +
+    '<textarea id="noteText" placeholder="Where to eat, who to call, what to book ahead...">' + esc(s.note) + '</textarea></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn btn--primary btn--sm" data-act="save-note" data-i="' + i + '">Save note</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="close-sheet">Cancel</button></div>');
+  setTimeout(() => $('#noteText').focus(), 120);
+}
+
+/* ---- share / export / import -------------------------------------------- */
+const b64 = {
+  enc: o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))),
+  dec: s => JSON.parse(decodeURIComponent(escape(atob(s))))
+};
+function shareTrip() {
+  let url;
+  try { url = location.origin + location.pathname + '#trip=' + b64.enc(S.trip); }
+  catch (e) { return toast('Could not build a link for this trip'); }
+  location.hash = 'trip=' + b64.enc(S.trip);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => toast('Share link copied to clipboard'), () => toast('Link is in the address bar \u2014 copy it from there'));
+  } else toast('Link is in the address bar \u2014 copy it from there');
+}
+function exportJSON() {
+  const blob = new Blob([JSON.stringify({ trip: S.trip, plan: { totals: S.plan.totals, stats: { days: S.plan.stats.days, stops: S.plan.stats.stops, travelHours: S.plan.stats.travelHours }, days: S.plan.days.map(d => ({ n: d.n, date: d.date, destination: dest(d.destId).name, cost: d.cost, items: d.items.map(i => ({ time: i.time, title: i.title, note: i.note, cost: i.cost })) })) } }, null, 2)], { type: 'application/json' });
+  const a2 = el('a');
+  a2.href = URL.createObjectURL(blob);
+  a2.download = S.trip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.json';
+  document.body.appendChild(a2); a2.click(); a2.remove();
+  setTimeout(() => URL.revokeObjectURL(a2.href), 4000);
+  toast('Itinerary exported as JSON');
+}
+function importJSON() {
+  const inp = el('input'); inp.type = 'file'; inp.accept = 'application/json';
+  inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        const t2 = data.trip || data;
+        if (!t2.stops) throw new Error('bad');
+        S.trip = Object.assign(demoTrip(), t2, { id: uid() });
+        CUR = S.trip.currency || 'PHP';
+        rebuild(); render(); toast('Imported ' + S.trip.name);
+      } catch (e) { toast('That file is not a RoamFlow itinerary'); }
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+
+/* ---- global listeners ---------------------------------------------------- */
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { setView(go.dataset.go); return; }
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const fn = A[b.dataset.act];
+  if (fn) { e.preventDefault(); fn(b); }
+});
+document.addEventListener('change', e => {
+  const b = e.target.closest('[data-act]');
+  if (b && b.dataset.act === 'pack') { A.pack(b); return; }
+  const inp = e.target.closest('[data-in]');
+  if (!inp) return;
+  const k = inp.dataset.in, v = inp.type === 'checkbox' ? inp.checked : inp.value;
+  apply(() => {
+    if (k === 'endDate') {
+      const want = Math.max(1, daysBetween(S.trip.startDate, v));
+      redistribute(want);
+    } else if (k === 'currency') { CUR = v; S.trip.currency = v; }
+    else if (k === 'notesText') { S.trip.notes.text = v; }
+    else if (k === 'travelers') { S.trip.travelers = clamp(parseInt(v, 10) || 1, 1, 12); }
+    else if (k === 'budget') { S.trip.budget = Math.max(0, parseInt(v, 10) || 0); }
+    else if (k === 'start') { S.trip.start = v; S.trip.stops.forEach(s => { s.optKey = null; s.returnKey = null; }); }
+    else S.trip[k] = v;
+  });
+});
+function redistribute(totalNights) {
+  const stops = S.trip.stops;
+  if (!stops.length) return;
+  let left = totalNights;
+  const base = stops.map(s => s.nights || 1), tot = sum(base) || stops.length;
+  stops.forEach((s, i) => {
+    const n = i === stops.length - 1 ? Math.max(1, left) : clamp(Math.round(base[i] / tot * totalNights), 1, Math.max(1, left - (stops.length - 1 - i)));
+    s.nights = n; left -= n;
+  });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+
+/* ==========================================================================
+   21. DRAG & DROP
+   ========================================================================== */
+function wireRouteDnD() {
+  const root = $('#route'); if (!root) return;
+  let src = null;
+  $$('[data-node]', root).forEach(n => {
+    n.addEventListener('dragstart', e => { src = +n.dataset.node; n.classList.add('is-drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(src)); } catch (err) {} });
+    n.addEventListener('dragend', () => { n.classList.remove('is-drag'); $$('.is-over', root).forEach(x => x.classList.remove('is-over')); });
+    n.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; n.classList.add('is-over'); });
+    n.addEventListener('dragleave', () => n.classList.remove('is-over'));
+    n.addEventListener('drop', e => {
+      e.preventDefault(); n.classList.remove('is-over');
+      const from = src != null ? src : parseInt(e.dataTransfer.getData('text/plain'), 10);
+      const to = +n.dataset.node;
+      if (isNaN(from) || from === to) return;
+      apply(() => {
+        const s = S.trip.stops.splice(from, 1)[0];
+        S.trip.stops.splice(to, 0, s);
+        S.trip.stops.forEach(x => x.optKey = null);
+        toast(dest(s.id).name + ' moved to stop ' + (to + 1));
+      });
+    });
+  });
+}
+function wireItemDnD() {
+  $$('[data-tl]').forEach(tl => {
+    let src = null;
+    $$('[data-item]', tl).forEach(it => {
+      it.addEventListener('dragstart', e => { src = +it.dataset.item; it.classList.add('is-drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(src)); } catch (err) {} });
+      it.addEventListener('dragend', () => { it.classList.remove('is-drag'); $$('.is-over', tl).forEach(x => x.classList.remove('is-over')); });
+      it.addEventListener('dragover', e => { e.preventDefault(); it.classList.add('is-over'); });
+      it.addEventListener('dragleave', () => it.classList.remove('is-over'));
+      it.addEventListener('drop', e => {
+        e.preventDefault(); it.classList.remove('is-over');
+        const n = +tl.dataset.tl, from = src != null ? src : parseInt(e.dataTransfer.getData('text/plain'), 10), to = +it.dataset.item;
+        if (isNaN(from) || from === to) return;
+        const day = S.plan.days.find(d => d.n === n); if (!day) return;
+        const list = day.items.slice();
+        const moved = list.splice(from, 1)[0];
+        list.splice(to, 0, moved);
+        S.trip.order = S.trip.order || {};
+        S.trip.order[day.date] = list.map(x => x.title);
+        rebuild(); renderItinerary();
+      });
+    });
+  });
+}
+
+/* ==========================================================================
+   22. BOOT
+   ========================================================================== */
+function boot() {
+  let trip = null;
+  if (location.hash.indexOf('trip=') > -1) {
+    try { trip = b64.dec(location.hash.split('trip=')[1]); } catch (e) { trip = null; }
+  }
+  if (!trip) trip = Store.loadCurrent();
+  if (!trip || !trip.stops) trip = demoTrip();
+  trip = Object.assign(demoTrip(), trip);          /* fills in any missing keys */
+  trip.notes = Object.assign({ text: '', res: [], contacts: [] }, trip.notes || {});
+  trip.packing = Object.assign({ off: {}, extra: [] }, trip.packing || {});
+  S.trip = trip;
+  CUR = CURRENCIES[trip.currency] ? trip.currency : 'PHP';
+  rebuild();
+  setView('home');
+  setTimeout(() => { const b = $('#boot'); if (b) b.remove(); }, 1700);
+}
+document.addEventListener('DOMContentLoaded', boot);
+
+/* exposed for debugging and for wiring real APIs later */
+window.RoamFlow = { S: S, Engine: Engine, Data: { DESTS: DESTS, MODES: MODES, LINKS: LINKS, optionsFor: optionsFor },
+                    Weather: Weather, Store: Store, Optimizer: Optimizer, render: render, setView: setView };
+})();
+
+</script>
+</body>
+</html>
