@@ -867,7 +867,7 @@ const DESTS = [
           a('Bulabog kitesurfing','adventure',2500,3,'\uD83E\uDE81'),a("D'Talipapa seafood",'food',600,2,'\uD83E\uDD90')],
     wx:{c:31,rain:22,hum:'Moderate',icon:'\u2600\uFE0F'} },
 
-  { id:'manila', name:'Manila', region:'Luzon', lat:14.60, lng:120.98, air:1, port:1, terrain:'city',
+  { id:'manila', name:'Manila', region:'Luzon', lat:14.60, lng:120.98, air:1, port:1, rail:1, terrain:'city',
     pal:['#123846','#1B7286','#2A6B4C','#EFA35E'], nights:2, daily:2200,
     blurb:'Walled city, night markets and the country\u2019s loudest bay sunset.',
     tags:['history','food','culture','nightlife'],
@@ -1014,13 +1014,20 @@ function optionsFor(fromId, toId) {
   const km = Geo.km(A, B), sameIsland = ISLAND[A.id] === ISLAND[B.id];
   const have = {}; curated.forEach(o => have[o.mode] = true);
   const add = [];
+  /* if this pair is hand-curated, trust it: real fares and real road times beat
+     anything distance can model. Only a missing flight is worth adding. */
+  if (curated.length) {
+    if (!have.flight && A.air && B.air && km > 130) curated.push(synth(A, B, 'flight'));
+    return curated;
+  }
   if (sameIsland) {
     if (!have.bus && km > 25) add.push(synth(A, B, 'bus'));
     if (!have.van) add.push(synth(A, B, 'van'));
     if (!have.car) add.push(synth(A, B, 'car'));
-    if (!have.scooter && km < 90) add.push(synth(A, B, 'scooter'));
-    if (!have.taxi && km < 45) add.push(synth(A, B, 'taxi'));
-    if (!have.train && ISLAND[A.id] === 'luzon' && km < 200) add.push(synth(A, B, 'train'));
+    if (!have.scooter && km < 40) add.push(synth(A, B, 'scooter'));
+    if (!have.taxi && km < 35) add.push(synth(A, B, 'taxi'));
+    /* only between cities that are actually on a line — no phantom railways */
+    if (!have.train && A.rail && B.rail && km < 200) add.push(synth(A, B, 'train'));
   } else {
     /* between islands only the sea and the air are options; the real
        bus-plus-barge corridors are curated in LINKS above */
@@ -1216,7 +1223,24 @@ const Engine = {
       .sort((x, y) => (interests.indexOf(y.tag) > -1) - (interests.indexOf(x.tag) > -1) || y.dur - x.dur);
   },
 
+  emptyPlan(trip) {
+    const style = STYLES[trip.style] || STYLES.budget;
+    const pax = Math.max(1, trip.travelers | 0);
+    return {
+      empty: true, days: [], legs: [], style: style, pax: pax, rooms: Math.ceil(pax / style.room2),
+      totals: { transport: 0, accom: 0, food: 0, acts: 0, misc: 0, total: 0 },
+      stats: { days: 0, nights: 0, stops: 0, travelHours: 0, modeCount: {}, legs: [], perPerson: 0, perDay: 0, activities: 0 },
+      endDate: trip.startDate, remaining: trip.budget,
+      warnings: [!trip.start
+        ? { lv: 'info', ico: '\uD83E\uDDED', t: 'Pick a starting point', s: 'Everything is costed from where you set off, so that comes first.' }
+        : { lv: 'info', ico: '\uD83D\uDCCD', t: 'Add your first destination', s: 'Choose an island and RoamFlow will time the connection and fill the days.' }],
+      score: { total: 0, say: 'Add a destination and the score appears here.', parts: [] },
+      packing: []
+    };
+  },
+
   build(trip) {
+    if (!trip.start || !trip.stops.length) return this.emptyPlan(trip);
     const style = STYLES[trip.style] || STYLES.budget;
     const pax = Math.max(1, trip.travelers | 0);
     const rooms = Math.ceil(pax / style.room2);
@@ -1592,7 +1616,19 @@ const Store = {
   remove(id) { return this.set(this.K.lib, this.library().filter(t => t.id !== id)); }
 };
 
-/* ---- the preloaded example trip ----------------------------------------- */
+/* ---- a fresh, empty trip: what everyone starts with --------------------- */
+function blankTrip() {
+  const today = iso(new Date());
+  return {
+    id: uid(), name: 'Untitled trip', start: '', roundTrip: true, stops: [],
+    startDate: today, travelers: 2, budget: 30000, currency: 'PHP',
+    pref: 'balanced', style: 'budget', interests: [],
+    notes: { text: '', res: [], contacts: [] },
+    packing: { off: {}, extra: [] }, order: {}, trimActs: 0, openDays: {}
+  };
+}
+
+/* ---- an example route, loaded only when asked for ----------------------- */
 function demoTrip() {
   return {
     id: uid(), name: 'Mindanao \u2192 Visayas island loop', start: 'davao', roundTrip: true,
@@ -1638,9 +1674,17 @@ function hideLoader() { clearInterval(showLoader._i); $('#loader').hidden = true
    11. SHARED SNIPPETS
    ========================================================================== */
 function routeArrow(trip) {
+  if (!trip.start) return 'No route yet';
   const ids = [trip.start].concat(trip.stops.map(s => s.id));
   if (trip.roundTrip) ids.push(trip.start);
   return ids.map(i => dest(i).short).join(' \u2192 ');
+}
+function emptyState(ico, title, body, cta) {
+  return '<div class="card pad" style="text-align:center;padding:clamp(28px,6vw,52px)">' +
+    '<div style="font-size:34px;margin-bottom:10px">' + ico + '</div>' +
+    '<h3 style="font-size:21px;margin-bottom:8px">' + esc(title) + '</h3>' +
+    '<p style="color:var(--muted);font-size:14px;max-width:44ch;margin:0 auto 18px">' + esc(body) + '</p>' +
+    (cta || '') + '</div>';
 }
 function statBlock(v, label, spark, ink) {
   return '<div class="stat' + (ink ? ' stat--ink' : '') + '"><b>' + v + '</b><i>' + label + '</i>' +
@@ -1701,13 +1745,14 @@ function tcardHTML(o, opts) {
    ========================================================================== */
 function renderHome() {
   const t = S.trip, p = S.plan;
+  if (p.empty) return renderWelcome();
   const heroDest = dest(t.stops.length ? t.stops[Math.min(1, t.stops.length - 1)].id : t.start);
   const end = p.endDate;
   let h = '';
   h += '<section class="hero">' +
     '<div class="hero__art">' + Art.scene(heroDest, { k: 'hero' }) + '</div>' +
     '<p class="hero__eyebrow">' + routeArrow(t) + '</p>' +
-    '<h1>' + esc(t.name.split('\u2192')[0].trim()) + ' \u2014 <em>' + p.stats.days + ' days across ' + p.stats.stops + ' islands</em></h1>' +
+    '<h1>' + esc(t.name.split('\u2192')[0].trim()) + ' \u2014 <em>' + p.stats.days + ' days ' + spread(t) + '</em></h1>' +
     '<p>Buses, ferries and one flight home. Move a stop and everything below \u2014 times, nights, fares, the budget \u2014 recalculates.</p>' +
     '<div class="hero__cta"><button class="btn btn--sun" data-go="itinerary">Open the itinerary</button>' +
       '<button class="btn btn--ghost" data-go="plan">Edit the route</button></div>' +
@@ -1730,6 +1775,49 @@ function renderHome() {
   $('#view-home').innerHTML = h;
   animateBars($('#view-home'));
 }
+function renderWelcome() {
+  const t = S.trip;
+  const hasStart = !!t.start;
+  const showcase = dest('elnido');
+  let h = '<section class="hero">' +
+    '<div class="hero__art">' + Art.scene(showcase, { k: 'welcome' }) + '</div>' +
+    '<p class="hero__eyebrow">7,641 islands · buses, ferries, flights</p>' +
+    '<h1>Plan an island route that <em>actually connects</em></h1>' +
+    '<p>Pick where you set off from, add the islands you want, and RoamFlow times every crossing, ' +
+    'costs the nights and fills the days. Nothing is pre-filled — the trip is yours.</p>' +
+    '<div class="hero__cta">' +
+      '<button class="btn btn--sun" data-act="' + (hasStart ? 'pick-dest' : 'pick-start') + '">' +
+        (hasStart ? 'Add your first destination' : 'Choose a starting point') + '</button>' +
+      '<button class="btn btn--ghost" data-act="load-demo">Load an example trip</button>' +
+    '</div>' +
+    (hasStart ? '<div class="hero__strip"><div><b>' + esc(dest(t.start).name) + '</b><span>starting from</span></div>' +
+      '<div><b>' + fmtDate(t.startDate) + '</b><span>departing</span></div>' +
+      '<div><b>' + money(t.budget) + '</b><span>budget</span></div></div>' : '') +
+  '</section>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">How it works</p><h2>Three steps, in this order</h2></div></div>';
+  h += '<div class="dgrid">' + [
+    ['Set the frame', 'Where you start, when you go, how many of you and what you can spend. Every estimate hangs off these.', 'plan'],
+    ['Build the route', 'Add islands, drag them into the order you want, set the nights. Connections and fares recalculate as you go.', 'plan'],
+    ['Read the trip back', 'Day-by-day schedule, route map, budget split and a health score that flags long hauls and tight connections.', 'itinerary']
+  ].map((x, i) => '<div class="card pad" style="display:flex;flex-direction:column;gap:8px">' +
+    '<span class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--sunset)">0' + (i + 1) + '</span>' +
+    '<h3 style="font-size:18px">' + x[0] + '</h3>' +
+    '<p style="font-size:13.4px;color:var(--muted)">' + x[1] + '</p>' +
+    '<button class="btn btn--ghost btn--sm" style="align-self:flex-start;margin-top:auto" data-go="' + x[2] + '">Go</button></div>').join('') + '</div>';
+
+  h += '<div class="sechead"><div><p class="eyebrow">Catalogue</p><h2>' +
+    (hasStart ? 'Pick your first island' : 'Or start from one of these') + '</h2>' +
+    '<p>Nineteen destinations with real fares, sailing times and suggested stays.</p></div></div>';
+  h += '<div class="dgrid">' + DESTS.map(dcardHTML).join('') + '</div>';
+  $('#view-home').innerHTML = h;
+}
+/* how far the trip actually spreads: islands if it crosses water, region if not */
+function spread(t) {
+  const isles = new Set(t.stops.map(s => ISLAND[s.id]).concat([ISLAND[t.start]]));
+  if (isles.size > 1) return 'across ' + isles.size + ' islands';
+  return 'around ' + dest(t.start).region;
+}
 function dcardHTML(d) {
   const w = Weather.get(d.id, S.trip.startDate);
   const inTrip = S.trip.stops.some(s => s.id === d.id);
@@ -1743,8 +1831,10 @@ function dcardHTML(d) {
         '<span><i>Stay</i>' + d.nights + ' night' + (d.nights > 1 ? 's' : '') + '</span>' +
         '<span><i>Per day</i>' + money(d.daily) + '</span>' +
         '<span><i>Reach it by</i>' + connLabel(d) + '</span></div>' +
-      '<button class="btn ' + (inTrip ? 'btn--ghost' : 'btn--primary') + ' btn--sm" data-act="add-dest" data-id="' + d.id + '">' +
-        (inTrip ? 'Add another stop here' : 'Add to trip') + '</button>' +
+      (S.trip.start
+        ? '<button class="btn ' + (inTrip ? 'btn--ghost' : 'btn--primary') + ' btn--sm" data-act="add-dest" data-id="' + d.id + '">' +
+            (inTrip ? 'Add another stop here' : 'Add to trip') + '</button>'
+        : '<button class="btn btn--primary btn--sm" data-act="set-start" data-id="' + d.id + '">Start here</button>') +
     '</div></article>';
 }
 function connLabel(d) {
@@ -1763,7 +1853,9 @@ function renderPlan() {
     '<p>Everything here feeds the estimates. Change one field and the itinerary rebuilds.</p></div></div>';
 
   h += '<div class="card pad"><div class="form">' +
-    field('Starting point', '<select data-in="start">' + DESTS.map(d => '<option value="' + d.id + '"' + (d.id === t.start ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') + '</select>') +
+    field('Starting point', '<select data-in="start"><option value=""' + (t.start ? '' : ' selected') + '>Where do you set off from?</option>' +
+      DESTS.map(d => '<option value="' + d.id + '"' + (d.id === t.start ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') + '</select>',
+      t.start ? 'Home base — the trip returns here if the loop is on.' : 'Required. Fares and times are measured from here.') +
     field('Trip name', '<input data-in="name" value="' + esc(t.name) + '" />') +
     field('Start date', '<input type="date" data-in="startDate" value="' + t.startDate + '" />') +
     field('End date', '<input type="date" data-in="endDate" value="' + p.endDate + '" />', 'Nights are redistributed to match.') +
@@ -1778,7 +1870,7 @@ function renderPlan() {
     fieldFull('Interests', '<div class="pillset">' + INTERESTS.map(x =>
       '<button class="pill pill--sun' + (t.interests.includes(x[0]) ? ' is-on' : '') + '" data-act="interest" data-v="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>').join('') + '</div>',
       'Activities are picked and ordered to match these.') +
-    fieldFull('', '<label class="check" style="max-width:280px"><input type="checkbox" data-in="roundTrip"' + (t.roundTrip ? ' checked' : '') + ' /> Return to ' + esc(dest(t.start).name) + ' at the end</label>') +
+    fieldFull('', '<label class="check" style="max-width:300px"><input type="checkbox" data-in="roundTrip"' + (t.roundTrip ? ' checked' : '') + ' /> Return to ' + esc(t.start ? dest(t.start).name : 'the starting point') + ' at the end</label>') +
   '</div><div class="row" style="margin-top:16px">' +
     '<button class="btn btn--sun" data-act="generate">Generate my trip</button>' +
     '<button class="btn btn--ghost" data-act="optimize">Optimise my route</button>' +
@@ -1787,8 +1879,15 @@ function renderPlan() {
 
   h += '<div class="sechead"><div><p class="eyebrow">Step two</p><h2>Route builder</h2>' +
     '<p>Drag a stop to reorder it. Every change re-times the legs and re-costs the trip.</p></div>' +
-    '<span class="chip">' + p.stats.nights + ' nights \u00B7 ' + hrs(p.stats.travelHours) + ' in transit</span></div>';
-  h += '<div class="route" id="route">' + routeHTML(t, p) + '</div>';
+    (p.empty ? '' : '<span class="chip">' + p.stats.nights + ' nights \u00B7 ' + hrs(p.stats.travelHours) + ' in transit</span>') + '</div>';
+  h += !t.start
+    ? emptyState('\uD83E\uDDED', 'Start with a starting point',
+        'Pick the city you leave from. Every fare, sailing time and night is measured from there.',
+        '<button class="btn btn--sun" data-act="pick-start">Choose a starting point</button>')
+    : '<div class="route" id="route">' + routeHTML(t, p) + '</div>' +
+      (t.stops.length ? '' : '<div style="margin-top:12px">' + emptyState('\uD83C\uDFDD\uFE0F', 'No stops yet',
+        'Add an island and RoamFlow works out how to get there, how long it takes and what it costs.',
+        '<button class="btn btn--sun" data-act="pick-dest">Add a destination</button>') + '</div>');
 
   $('#view-plan').innerHTML = h;
   wireRouteDnD();
@@ -1864,6 +1963,9 @@ function legHTML(leg, i) {
    ========================================================================== */
 function renderItinerary() {
   const t = S.trip, p = S.plan;
+  if (p.empty) return void ($('#view-itinerary').innerHTML = emptyState('\u2630', 'No itinerary yet',
+    'Once there is a starting point and at least one island, the days build themselves — arrivals, meals, activities and costs.',
+    '<button class="btn btn--sun" data-go="plan">Open the route builder</button>'));
   let h = '<div class="sechead"><div><p class="eyebrow">' + fmtDate(t.startDate, 1) + ' \u2014 ' + fmtDate(p.endDate, 1) + '</p>' +
     '<h2>' + esc(t.name) + '</h2><p>' + routeArrow(t) + '</p></div>' +
     '<div class="row"><button class="btn btn--ghost btn--sm" data-act="expand-all">Expand all</button>' +
@@ -1940,6 +2042,9 @@ const ISLES = {
 };
 function renderMap() {
   const t = S.trip, p = S.plan;
+  if (p.empty) return void ($('#view-map').innerHTML = emptyState('\u25C8', 'Nothing to map yet',
+    'Add stops and the route is drawn across the archipelago with the mode and duration on every leg.',
+    '<button class="btn btn--sun" data-go="plan">Open the route builder</button>'));
   const pts = [t.start].concat(t.stops.map(s => s.id)).concat(t.roundTrip ? [t.start] : []);
   const proj = pts.map(id => Geo.pt(dest(id)));
   const fit = S.mapFit !== 'all';
@@ -2014,6 +2119,9 @@ const SPLIT = [
 ];
 function renderBudget() {
   const t = S.trip, p = S.plan, T = p.totals;
+  if (p.empty) return void ($('#view-budget').innerHTML = emptyState('\u20B1', 'No costs to break down yet',
+    'Transport, rooms, food and activities are costed as soon as the route has a shape.',
+    '<button class="btn btn--sun" data-go="plan">Open the route builder</button>'));
   const used = clamp(T.total / Math.max(1, t.budget), 0, 1.35);
   const C = 2 * Math.PI * 74;
   const over = T.total > t.budget;
@@ -2075,7 +2183,7 @@ function renderBudget() {
 function renderMore() {
   const t = S.trip, p = S.plan;
   const off = t.packing.off || {};
-  const items = p.packing.concat((t.packing.extra || []).map(x => ({ t: x, cat: 'Added' })));
+  const items = (p.empty ? Engine.packing(t, p) : p.packing).concat((t.packing.extra || []).map(x => ({ t: x, cat: 'Added' })));
   const done = items.filter(x => off[x.t]).length;
 
   let h = '<div class="sechead"><div><p class="eyebrow">Packing</p><h2>Built from your route</h2>' +
@@ -2116,6 +2224,8 @@ function renderMore() {
     '<p>Everything lives in this browser. Nothing is uploaded.</p></div></div>';
   h += '<div class="card pad"><div class="row">' +
     '<button class="btn btn--primary btn--sm" data-act="save-trip">Save trip</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="new-trip">New blank trip</button>' +
+    '<button class="btn btn--ghost btn--sm" data-act="load-demo">Load example trip</button>' +
     '<button class="btn btn--ghost btn--sm" data-act="dupe-trip">Duplicate trip</button>' +
     '<button class="btn btn--ghost btn--sm" data-act="share-trip">Share link</button>' +
     '<button class="btn btn--ghost btn--sm" data-act="print">Print</button>' +
@@ -2154,6 +2264,24 @@ function animateBars(root) {
 /* ==========================================================================
    18. SHEETS — destination picker, alternatives, optimisers
    ========================================================================== */
+function sheetPickStart() {
+  const rows = d => '<button class="pickrow" data-act="set-start" data-id="' + d.id + '">' +
+    '<span class="pickrow__art">' + Art.scene(d, { k: 'thumb' }) + '</span>' +
+    '<span><b>' + esc(d.name) + '</b><span>' + esc(d.region) + (d.air ? ' \u00B7 airport' : '') + (d.port ? ' \u00B7 seaport' : '') + '</span></span>' +
+    '<span class="chip">Start</span></button>';
+  openSheet('Where do you set off from?',
+    '<p style="color:var(--muted);font-size:13.5px;margin-bottom:12px">Usually the city you fly or drive into. The trip can loop back here at the end.</p>' +
+    '<input class="searchbox" id="startSearch" placeholder="Search cities and islands" autocomplete="off" />' +
+    '<div class="picklist" id="startList">' + DESTS.map(rows).join('') + '</div>');
+  const inp = $('#startSearch');
+  inp.addEventListener('input', () => {
+    const q = inp.value.toLowerCase().trim();
+    const hit = DESTS.filter(d => !q || (d.name + ' ' + d.region).toLowerCase().includes(q));
+    $('#startList').innerHTML = hit.length ? hit.map(rows).join('')
+      : '<div class="warn warn--info"><span class="warn__ico">\uD83D\uDD0D</span><div><b>No match</b><span>Try a city or island group.</span></div></div>';
+  });
+  setTimeout(() => inp.focus(), 120);
+}
 function sheetPickDest(insertAt) {
   const rows = d => '<button class="pickrow" data-act="choose-dest" data-id="' + d.id + '" data-at="' + (insertAt == null ? '' : insertAt) + '">' +
     '<span class="pickrow__art">' + Art.scene(d, { k: 'thumb' }) + '</span>' +
@@ -2239,7 +2367,15 @@ function render() {
 function renderChrome() {
   const t = S.trip, p = S.plan;
   $('#topTripName').textContent = t.name;
-  $('#topTripMeta').textContent = p.stats.days + ' days \u00B7 ' + p.stats.stops + ' stops \u00B7 ' + money(p.totals.total);
+  $('#topTripMeta').textContent = p.empty ? '' : p.stats.days + ' days \u00B7 ' + p.stats.stops + ' stops \u00B7 ' + money(p.totals.total);
+  if (p.empty) {
+    $('#railTrip').innerHTML = '<h4>' + esc(t.name) + '</h4>' +
+      '<p style="font-size:12px;opacity:.7;line-height:1.5">' +
+      (t.start ? 'Starting from ' + esc(dest(t.start).name) + '. Add your first island to see times and costs here.'
+               : 'Choose where you set off from to begin.') + '</p>';
+    $('#topTripMeta').textContent = t.start ? 'Starting from ' + dest(t.start).name : 'No route yet';
+    return;
+  }
   $('#railTrip').innerHTML = '<h4>' + esc(t.name) + '</h4>' +
     '<p style="font-size:12px;opacity:.7;line-height:1.5">' + esc(routeArrow(t)) + '</p>' +
     '<dl><dt>Dates</dt><dd>' + fmtDate(t.startDate).slice(5) + ' \u2013 ' + fmtDate(p.endDate).slice(5) + '</dd>' +
@@ -2268,7 +2404,15 @@ function apply(fn, keepView) {
    20. EVENTS
    ========================================================================== */
 const A = {
-  'pick-dest': () => sheetPickDest(),
+  'pick-dest': () => { if (!S.trip.start) return A['pick-start'](); sheetPickDest(); },
+  'pick-start': () => sheetPickStart(),
+  'set-start': (b) => apply(() => { S.trip.start = b.dataset.id; S.trip.stops.forEach(x => { x.optKey = null; x.returnKey = null; }); closeSheet(); toast('Starting from ' + dest(b.dataset.id).name + ' \u2014 now add an island'); }),
+  'load-demo': () => {
+    const keep = S.trip.stops.length || S.trip.start;
+    S.trip = demoTrip(); CUR = 'PHP'; rebuild(); setView('itinerary');
+    toast(keep ? 'Example loaded \u2014 your previous trip was replaced' : 'Example trip loaded');
+  },
+  'new-trip': () => { S.trip = blankTrip(); CUR = 'PHP'; rebuild(); setView('plan'); toast('Started a blank trip'); },
   'add-dest': (b) => { addStop(b.dataset.id); },
   'choose-dest': (b) => { closeSheet(); addStop(b.dataset.id, b.dataset.at === '' ? null : +b.dataset.at); },
   'nights': (b) => apply(() => { const s = S.trip.stops[+b.dataset.i]; s.nights = clamp(s.nights + (+b.dataset.v), 0, 21); }),
@@ -2307,16 +2451,18 @@ const A = {
     if (i > -1) S.trip.interests.splice(i, 1); else S.trip.interests.push(v);
   }),
   'generate': () => {
+    if (!S.trip.start) { setView('plan'); return toast('Choose a starting point first'); }
+    if (!S.trip.stops.length) { setView('plan'); return toast('Add at least one destination first'); }
     showLoader(['Reading ferry timetables\u2026', 'Costing every leg\u2026', 'Filling the days\u2026', 'Balancing the budget\u2026']);
     setTimeout(() => { hideLoader(); rebuild(); setView('itinerary'); toast('Itinerary ready \u2014 ' + S.plan.stats.days + ' days, ' + money(S.plan.totals.total)); }, 1500);
   },
-  'optimize': () => sheetOptimize(),
+  'optimize': () => { if (S.trip.stops.length < 2) return toast('Add at least two destinations to compare routes'); sheetOptimize(); },
   'apply-route': (b) => {
     const o = S.optionCache[+b.dataset.i];
     S.trip = Object.assign(S.trip, { stops: o.trip.stops, pref: o.trip.pref });
     closeSheet(); rebuild(); render(); toast(o.meta.label + ' route applied');
   },
-  'budget-optimizer': () => sheetBudget(),
+  'budget-optimizer': () => { if (S.plan.empty) return toast('Build a route first'); sheetBudget(); },
   'apply-fix': (b) => { MUTATORS[b.dataset.k](S.trip); closeSheet(); rebuild(); render(); toast('Applied \u2014 new estimate ' + money(S.plan.totals.total)); },
   'toggle-day': (b) => {
     const n = b.dataset.n;
@@ -2359,11 +2505,12 @@ const A = {
   'json': () => exportJSON(),
   'import': () => importJSON(),
   'map-fit': () => { S.mapFit = S.mapFit === 'all' ? 'route' : 'all'; renderMap(); },
-  'reset-demo': () => { S.trip = demoTrip(); CUR = 'PHP'; rebuild(); render(); toast('Example trip reloaded'); },
+  'reset-demo': () => A['load-demo'](),
   'close-sheet': () => closeSheet()
 };
 
 function addStop(id, at) {
+  if (!S.trip.start) { sheetPickStart(); return; }
   apply(() => {
     const d = dest(id);
     const stop = { id: id, nights: d.nights, must: false, note: '', lockMode: null, optKey: null };
@@ -2432,7 +2579,7 @@ function importJSON() {
         const data = JSON.parse(r.result);
         const t2 = data.trip || data;
         if (!t2.stops) throw new Error('bad');
-        S.trip = Object.assign(demoTrip(), t2, { id: uid() });
+        S.trip = Object.assign(blankTrip(), t2, { id: uid() });
         CUR = S.trip.currency || 'PHP';
         rebuild(); render(); toast('Imported ' + S.trip.name);
       } catch (e) { toast('That file is not a RoamFlow itinerary'); }
@@ -2539,8 +2686,8 @@ function boot() {
     try { trip = b64.dec(location.hash.split('trip=')[1]); } catch (e) { trip = null; }
   }
   if (!trip) trip = Store.loadCurrent();
-  if (!trip || !trip.stops) trip = demoTrip();
-  trip = Object.assign(demoTrip(), trip);          /* fills in any missing keys */
+  if (!trip || !trip.stops) trip = blankTrip();
+  trip = Object.assign(blankTrip(), trip);         /* fills in any missing keys */
   trip.notes = Object.assign({ text: '', res: [], contacts: [] }, trip.notes || {});
   trip.packing = Object.assign({ off: {}, extra: [] }, trip.packing || {});
   S.trip = trip;
