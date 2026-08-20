@@ -11,6 +11,8 @@
 <!-- Fonts via Google Fonts CDN. Only external dependency: no JS libraries are used.
      Fraunces = editorial display, Public Sans = UI body, IBM Plex Mono = timetable/fare data.
      Everything degrades to system fonts if the CDN is unreachable (offline demo still works). -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2308222B'/%3E%3Cpath d='M5 23c4-9 9-14 23-17-3 14-9 20-17 23l-2-4-4-2z' fill='%23F2A75C'/%3E%3C/svg%3E" />
+
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -72,6 +74,8 @@ p{margin:0}
 a{color:inherit}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .hide{display:none !important}
+/* author display rules beat the UA's [hidden] rule, so overlays need this */
+[hidden]{display:none !important}
 :focus-visible{outline:2.5px solid var(--ocean-2);outline-offset:2px;border-radius:4px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
